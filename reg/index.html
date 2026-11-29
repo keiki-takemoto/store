@@ -342,6 +342,8 @@ body[data-vfix="1"] .vcell{opacity:.55;pointer-events:none}
   <div class="bystaff" id="byStaff"></div>
   <div class="sum"><b id="tSum">¥0</b><span id="tCnt">今日 0件</span></div>
 </div>
+<!-- 担当者ごとの内訳。プログラムより前に置くこと（後ろだと開いた瞬間に止まり、画面が真っ白になった。2026-11-29） -->
+<div class="sbpop" id="sbPop" hidden></div>
 
 <div class="wrap">
 
@@ -586,6 +588,7 @@ function staffSums(){
 }
 function renderByStaff(){
   var el=$("#byStaff"); if(!el) return;
+  try{
   var hide=(step==="pay"||step==="done");
   var list=hide?[]:staffSums();
   el.hidden=!list.length;
@@ -595,9 +598,10 @@ function renderByStaff(){
       esc(o.nm)+'<b>'+yen(o.sum)+'</b></button>';
   }).join("");
   renderSbPop(list);
+  }catch(e){}   /* おまけの表示なので、ここで失敗してもレジは止めない */
 }
 function renderSbPop(list){
-  var pop=$("#sbPop");
+  var pop=$("#sbPop"); if(!pop) return;
   var o=(list||staffSums()).filter(function(x){ return x.nm===sbOpen })[0];
   if(!o){ pop.hidden=true; return }
   var rows=PAYS.map(function(p){
@@ -1506,6 +1510,5 @@ if("serviceWorker" in navigator){
 document.addEventListener("dblclick",function(e){ e.preventDefault() },{passive:false});
 })();
 </script>
-<div class="sbpop" id="sbPop" hidden></div>
 </body>
 </html>
