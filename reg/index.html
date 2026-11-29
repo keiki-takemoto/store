@@ -24,6 +24,27 @@ body{display:flex;flex-direction:column}
   border-radius:999px;padding:7px 13px;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;
   line-height:1.4;white-space:nowrap;min-height:34px}
 .bar .who button .k{opacity:.75;font-weight:500;margin-right:5px}
+/* 今日の担当者ごとの売上（2026-11-29）。押すと支払い方法の内訳 */
+.bar .bystaff{display:flex;gap:6px;overflow-x:auto;min-width:0;flex:1 1 auto;margin-left:4px;
+  scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.bar .bystaff::-webkit-scrollbar{display:none}
+.bar .bystaff[hidden]{display:none}
+.bar .bystaff button{border:none;background:rgba(0,0,0,.14);color:#fff;border-radius:10px;padding:5px 11px;
+  font-size:12.5px;font-weight:700;cursor:pointer;font-family:inherit;white-space:nowrap;min-height:34px;line-height:1.3}
+.bar .bystaff button b{font-family:var(--mono);font-variant-numeric:tabular-nums;margin-left:6px}
+.bar .bystaff button[aria-expanded="true"]{background:#fff;color:#1F7A45}
+.sbpop{position:fixed;z-index:50;background:#fff;color:#222;border-radius:14px;min-width:240px;
+  box-shadow:0 10px 30px rgba(0,0,0,.22);padding:14px 16px;font-size:14px}
+.sbpop[hidden]{display:none}
+.sbpop .hd{display:flex;justify-content:space-between;align-items:baseline;gap:14px;font-weight:700;
+  border-bottom:1px solid #e5e2da;padding-bottom:8px;margin-bottom:6px}
+.sbpop .hd b{font-family:var(--mono);font-size:18px}
+.sbpop .r{display:flex;align-items:baseline;gap:10px;padding:6px 0}
+.sbpop .r .n{flex:1}
+.sbpop .r .c{color:#888;font-size:12px}
+.sbpop .r .v{font-family:var(--mono);font-variant-numeric:tabular-nums;min-width:6em;text-align:right;font-weight:700}
+.sbpop .r.zero{color:#aaa}
+.sbpop .r.zero .v{font-weight:500}
 /* レジ／来店の切り替え。狭い画面だけ出る */
 .mode{display:none;gap:4px;background:rgba(255,255,255,.18);border-radius:999px;padding:3px}
 .mode button{border:none;background:transparent;color:#fff;border-radius:999px;padding:6px 13px;
@@ -318,6 +339,7 @@ body[data-vfix="1"] .vcell{opacity:.55;pointer-events:none}
     <button type="button" id="bStaff"><span class="k">担当</span><span id="bStaffV">—</span></button>
     <button type="button" id="bGuest" hidden><span class="k">お客様</span><span id="bGuestV">—</span></button>
   </div>
+  <div class="bystaff" id="byStaff"></div>
   <div class="sum"><b id="tSum">¥0</b><span id="tCnt">今日 0件</span></div>
 </div>
 
@@ -532,6 +554,7 @@ function show(k){
   if(k==="guest") renderGuestOpts();
   if(k==="till"){ renderCart(); renderPad(); }
   if(k==="pay") renderPay();
+  renderByStaff();
 }
 /* いまの会計ぶん */
 var cart=[], guest="", pay="cash", lastSale=null;
@@ -545,7 +568,70 @@ function renderBar(){
   $("#tSum").textContent=yen(sum);
   var wait=REG.sales.filter(function(x){ return !x.s }).length;
   $("#tCnt").textContent="今日 "+list.length+"件"+(wait?"（未送信 "+wait+"）":"");
+  renderByStaff();
 }
+/* 今日の担当者ごとの売上。会計と完了の画面はお客さまに見せるので出さない。 */
+var sbOpen="";
+function staffSums(){
+  var by={}, order=[];
+  todaySales().forEach(function(x){
+    var k=x.staff||"（担当なし）";
+    if(!by[k]){ by[k]={nm:k,sum:0,n:0,pay:{}}; order.push(k) }
+    var o=by[k]; o.sum+=Number(x.total)||0; o.n++;
+    var p=x.pay||"cash";
+    if(!o.pay[p]) o.pay[p]={sum:0,n:0};
+    o.pay[p].sum+=Number(x.total)||0; o.pay[p].n++;
+  });
+  return order.map(function(k){ return by[k] }).sort(function(a,b){ return b.sum-a.sum });
+}
+function renderByStaff(){
+  var el=$("#byStaff"); if(!el) return;
+  var hide=(step==="pay"||step==="done");
+  var list=hide?[]:staffSums();
+  el.hidden=!list.length;
+  if(!list.some(function(o){ return o.nm===sbOpen })) sbOpen="";
+  el.innerHTML=list.map(function(o){
+    return '<button type="button" data-sb="'+esc(o.nm)+'" aria-expanded="'+(o.nm===sbOpen)+'">'+
+      esc(o.nm)+'<b>'+yen(o.sum)+'</b></button>';
+  }).join("");
+  renderSbPop(list);
+}
+function renderSbPop(list){
+  var pop=$("#sbPop");
+  var o=(list||staffSums()).filter(function(x){ return x.nm===sbOpen })[0];
+  if(!o){ pop.hidden=true; return }
+  var rows=PAYS.map(function(p){
+    var v=o.pay[p.k]||{sum:0,n:0};
+    return '<div class="r'+(v.n?'':' zero')+'"><span class="n">'+esc(p.nm)+'</span>'+
+      '<span class="c">'+v.n+'件</span><span class="v">'+yen(v.sum)+'</span></div>';
+  }).join("");
+  /* PAYSに無い支払い方法が混じっていても、合計と合うように出す */
+  Object.keys(o.pay).forEach(function(k){
+    if(PAYS.some(function(p){ return p.k===k })) return;
+    rows+='<div class="r"><span class="n">'+esc(k)+'</span><span class="c">'+o.pay[k].n+'件</span>'+
+      '<span class="v">'+yen(o.pay[k].sum)+'</span></div>';
+  });
+  pop.innerHTML='<div class="hd"><span>'+esc(o.nm)+'　今日 '+o.n+'件</span><b>'+yen(o.sum)+'</b></div>'+rows;
+  var b=$("#byStaff").querySelector('[data-sb="'+(window.CSS&&CSS.escape?CSS.escape(o.nm):o.nm)+'"]');
+  pop.hidden=false;
+  if(b){
+    var r=b.getBoundingClientRect(), w=pop.offsetWidth;
+    var left=Math.max(8,Math.min(r.left,window.innerWidth-w-8));
+    pop.style.left=left+"px"; pop.style.top=(r.bottom+8)+"px";
+  }
+}
+$("#byStaff").addEventListener("click",function(e){
+  var b=e.target.closest("[data-sb]"); if(!b) return;
+  e.stopPropagation();   /* 描き直すと押したボタンが入れ替わり、外を押した扱いで閉じてしまうため */
+  sbOpen=(sbOpen===b.dataset.sb)?"":b.dataset.sb;
+  renderByStaff();
+});
+$("#byStaff").addEventListener("scroll",function(){ if(sbOpen){ sbOpen=""; renderByStaff() } });
+document.addEventListener("click",function(e){
+  if(!sbOpen) return;
+  if(e.target.closest("#byStaff")||e.target.closest("#sbPop")) return;
+  sbOpen=""; renderByStaff();
+});
 $("#bStaff").addEventListener("click",function(){ show("staff") });
 $("#bGuest").addEventListener("click",function(){ show("guest") });
 
@@ -1420,5 +1506,6 @@ if("serviceWorker" in navigator){
 document.addEventListener("dblclick",function(e){ e.preventDefault() },{passive:false});
 })();
 </script>
+<div class="sbpop" id="sbPop" hidden></div>
 </body>
 </html>
