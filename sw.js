@@ -1,5 +1,5 @@
 /* オフラインでも開けるようにする。直したら番号を1つ上げること。 */
-const CACHE = "store-v154";
+const CACHE = "store-v155";
 const SHELL = ["./","./index.html","./manifest.webmanifest","./icons/icon-192.png","./icons/icon-512.png",
   "./icons/apple-touch-icon.png","./icons/favicon-32.png",
   "./shift/","./shift/index.html","./shift/setup.html",
@@ -50,9 +50,16 @@ self.addEventListener("fetch",(e)=>{
   const req=e.request;
   if(req.method!=="GET") return;
   if(new URL(req.url).origin!==self.location.origin) return;
+  /* 画面を開くときは、端末に控えてあるものをすぐ出す（2026-11-29）。
+     前はネットから取り直してから出していたので、店の4G回線だと
+     レジを押してから数秒、真っ白のままだった。
+     新しい版は番号を上げたときに丸ごと入れ替わるので、控えを先に出しても古いままにはならない。 */
   if(req.mode==="navigate"){
-    e.respondWith(fetch(req).then((res)=>{const c=res.clone();caches.open(CACHE).then((k)=>k.put(req,c));return res})
-      .catch(()=>caches.match(req).then((r)=>r||caches.match("./index.html"))));
+    e.respondWith(caches.open(CACHE).then((k)=>k.match(req,{ignoreSearch:true}).then((hit)=>{
+      const net=fetch(req).then((res)=>{if(res&&res.status===200) k.put(req,res.clone());return res});
+      if(hit){ e.waitUntil(net.catch(()=>null)); return hit }
+      return net.catch(()=>caches.match("./index.html"));
+    })));
     return;
   }
   e.respondWith(caches.match(req).then((hit)=>{
