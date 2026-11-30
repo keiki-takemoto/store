@@ -35,8 +35,33 @@ h3{font-size:13px;color:var(--ink-2);margin:0 0 10px}
 .target{background:var(--surface-2);border:1px solid var(--line);border-radius:12px;padding:13px 14px}
 .target h2{font-size:14px;margin-bottom:10px}
 .target .ln{display:flex;gap:9px;flex-wrap:wrap}
+.target .ln[hidden]{display:none}
 .target select{flex:1;min-width:110px;font-size:16px;color:var(--ink);background:var(--surface);
   border:1px solid var(--line-2);border-radius:9px;padding:11px 12px;font-family:inherit}
+.seg2{display:flex;gap:4px;background:var(--surface-2);border-radius:10px;padding:3px;margin:4px 0 12px}
+.seg2 button{flex:1;border:none;background:transparent;border-radius:8px;padding:9px 4px;font-size:14px;font-weight:700;
+  color:var(--ink-2);cursor:pointer;font-family:inherit}
+.seg2 button[aria-pressed="true"]{background:var(--surface);color:var(--accent);box-shadow:var(--shadow)}
+.catbox{border-bottom:1px solid var(--line)}
+.catbox>summary,.cathead,.cattot{display:flex;align-items:baseline;gap:6px}
+.catbox>summary{list-style:none;padding:12px 2px;cursor:pointer}
+.catbox>summary::-webkit-details-marker{display:none}
+.catbox .nm,.cathead .nm,.cattot .nm{flex:1;min-width:0}
+.catbox>summary .nm{font-weight:700;word-break:keep-all;overflow-wrap:anywhere}
+.catbox>summary .nm small{display:block;color:var(--ink-3);font-weight:500;font-size:11.5px;margin-top:2px}
+.catbox .q,.cathead .q,.cattot .q{min-width:2.2em;text-align:right;font-family:var(--mono)}
+.catbox .a,.cathead .a,.cattot .a{min-width:5.4em;text-align:right;font-family:var(--mono)}
+.catbox .g,.cathead .g,.cattot .g{min-width:5em;text-align:right;font-family:var(--mono)}
+.catbox>summary .a{font-weight:700}
+.catbox>summary .g{color:var(--ink-2)}
+.catbox>summary::after,.cathead::after,.cattot::after{content:"›";width:.7em;text-align:center;color:var(--ink-3);
+  display:inline-block;transition:transform .15s}
+.cathead::after,.cattot::after{visibility:hidden}
+.catbox[open]>summary::after{transform:rotate(90deg)}
+.catbox table{margin:0 0 10px}
+.cathead{padding:0 2px 6px;font-size:12px;color:var(--ink-3);border-bottom:1px solid var(--line)}
+.cathead .q,.cathead .a,.cathead .g{font-family:inherit}
+.cattot{padding:12px 2px 2px;font-weight:700}
 .target .go{width:100%;margin-top:10px;padding:13px 0;font-size:15.5px}
 .upd{font-size:12px;color:var(--ink-3);text-align:center;padding:11px 4px 3px}
 .mine{max-width:680px;margin:10px auto 0;background:#FFF6E5;border-radius:11px;
@@ -143,7 +168,7 @@ table.grid tfoot td{background:var(--surface-2);font-weight:800}
 <main>
   <div class="target">
     <h2>集計対象</h2>
-    <div class="ln"><select id="unit">
+    <div class="ln" id="unitLn"><select id="unit">
       <option value="day">日別</option>
       <option value="month">月別</option>
     </select></div>
@@ -190,9 +215,15 @@ table.grid tfoot td{background:var(--surface-2);font-weight:800}
     <!-- 商品別売上 -->
     <section class="view" id="v-item" data-off>
       <div class="card"><div class="sec">
-        <h3>商品ごと<span class="lbl" style="margin-left:8px" id="itemN"></span></h3>
+        <!-- 商品ごと／カテゴリーごとの切り替え（2026-12-01）。
+             商品別では日別・月別の切り替えは使わず、選んだ月で出す。 -->
+        <div class="seg2" id="iSeg">
+          <button type="button" data-g="item" aria-pressed="true">商品ごと</button>
+          <button type="button" data-g="cat" aria-pressed="false">カテゴリーごと</button>
+        </div>
+        <h3 id="itemH">商品ごと<span class="lbl" style="margin-left:8px" id="itemN"></span></h3>
         <div id="byItem"></div>
-        <p class="note">売れた数の多い順です。<b>金額</b>は売価×数（値引き前）<span class="cnote">、<b>粗利</b>は 金額 − 仕入れ値</span>。</p>
+        <p class="note"><span id="catNote" hidden>カテゴリーを押すと、中の商品が開きます。金額の多い順です。<br></span>売れた数の多い順です。<b>金額</b>は売価×数（値引き前）<span class="cnote">、<b>粗利</b>は 金額 − 仕入れ値</span>。</p>
       </div></div>
     </section>
 
@@ -321,6 +352,7 @@ async function load(quiet){
   busy=true;
   var r0=range();
   try{
+    if(iGroup==="cat") await loadCats();
     visits=await loadVisits(r0.from,r0.to);
     var r=await Sales.rows(r0.from,r0.to);
     if(!r.connected){
@@ -589,7 +621,7 @@ function render(){
   list.forEach(function(s){
     (s.lines||[]).forEach(function(l){
       var k=l.id||l.name;
-      if(!im[k]){ im[k]={no:l.no||"", name:l.name||"（名前なし）", qty:0, amt:0, cost:0}; io.push(k) }
+      if(!im[k]){ im[k]={id:l.id||"", no:l.no||"", name:l.name||"（名前なし）", qty:0, amt:0, cost:0}; io.push(k) }
       var q=Number(l.qty)||0;
       im[k].qty+=q; im[k].amt+=(Number(l.price)||0)*q; im[k].cost+=(Number(l.cost)||0)*q;
     });
@@ -597,6 +629,13 @@ function render(){
   var items=io.map(function(k){ return im[k] }).sort(function(a,b){ return b.qty-a.qty||b.amt-a.amt });
   var hc=hideCost();
   $("#itemN").textContent=items.length?items.length+"種類":"";
+  if(iGroup==="cat"&&items.length){
+    var cs={}; items.forEach(function(x){ cs[(CATOF&&CATOF[x.id])||""]=1 });
+    $("#itemN").textContent=Object.keys(cs).length+"カテゴリー・"+items.length+"種類";
+  }
+  $("#itemH").firstChild.nodeValue=(iGroup==="cat")?"カテゴリーごと":"商品ごと";
+  $("#catNote").hidden=(iGroup!=="cat");
+  if(iGroup==="cat"){ $("#byItem").innerHTML=catHtml(items,hc); return }
   $("#byItem").innerHTML=items.length
     ? '<table><thead><tr><th>No</th><th>商品</th><th class="n">数</th><th class="n">金額</th>'+
       (hc?"":'<th class="n">粗利</th>')+'</tr></thead><tbody>'+
@@ -608,6 +647,68 @@ function render(){
     : '<span class="lbl">ありません</span>';
 
 }
+
+/* ---------- カテゴリーごと（2026-12-01） ---------- */
+var iGroup="item", openCat={}, CATOF=null;
+try{ if(localStorage.getItem("storesum.igroup")==="cat") iGroup="cat" }catch(e){}
+function localCats(){
+  var v=null, m={}; try{ v=JSON.parse(localStorage.getItem("storeitems.v1")) }catch(e){}
+  (((v||{}).items)||[]).forEach(function(x){ if(x&&x.id) m[x.id]=String(x.cat||"") });
+  return m;
+}
+/* 商品のカテゴリーを受け取る。会計の記録にはカテゴリーが入っていないので、商品リストから引く。
+   取れなければ、この端末に残っている商品リストを使う。 */
+async function loadCats(){
+  if(CATOF) return;
+  var m=localCats();
+  try{
+    if(window.Sync&&window.Sales&&Sales.on()){
+      var r=await Sync.itemsGet(null);
+      (r&&r.items||[]).forEach(function(x){ if(x&&x.id) m[x.id]=String(x.cat||"") });
+    }
+  }catch(e){}
+  CATOF=m;
+}
+function catHtml(items,hc){
+  if(!items.length) return '<span class="lbl">ありません</span>';
+  var cm={}, co=[], T={qty:0,amt:0,cost:0};
+  items.forEach(function(x){
+    var c=(CATOF&&CATOF[x.id])||"（カテゴリーなし）";
+    if(!cm[c]){ cm[c]={name:c,qty:0,amt:0,cost:0,items:[]}; co.push(c) }
+    var g=cm[c]; g.qty+=x.qty; g.amt+=x.amt; g.cost+=x.cost; g.items.push(x);
+    T.qty+=x.qty; T.amt+=x.amt; T.cost+=x.cost;
+  });
+  var cats=co.map(function(k){ return cm[k] }).sort(function(a,b){ return b.amt-a.amt||b.qty-a.qty });
+  return '<div class="cathead"><span class="nm">カテゴリー</span><span class="q">数</span><span class="a">金額</span>'+
+      (hc?"":'<span class="g">粗利</span>')+'</div>'+
+    cats.map(function(g){
+      return '<details class="catbox" data-cat="'+esc(g.name)+'"'+(openCat[g.name]?" open":"")+'>'+
+        '<summary><span class="nm">'+esc(g.name)+'<small>'+g.items.length+'種類</small></span>'+
+        '<span class="q">'+g.qty+'</span><span class="a">'+yen(g.amt)+'</span>'+
+        (hc?"":'<span class="g">'+yen(g.amt-g.cost)+'</span>')+'</summary>'+
+        '<table><tbody>'+g.items.map(function(x){
+          return '<tr><td class="d" style="color:var(--ink-3)">'+esc(x.no||"-")+'</td>'+
+            '<td>'+esc(x.name)+'</td><td class="n">'+x.qty+'</td><td class="n">'+yen(x.amt)+'</td>'+
+            (hc?"":'<td class="n">'+yen(x.amt-x.cost)+'</td>')+'</tr>';
+        }).join("")+'</tbody></table></details>';
+    }).join("")+
+    '<div class="cattot"><span class="nm">合計</span><span class="q">'+T.qty+'</span><span class="a">'+yen(T.amt)+'</span>'+
+      (hc?"":'<span class="g">'+yen(T.amt-T.cost)+'</span>')+'</div>';
+}
+$("#iSeg").addEventListener("click",function(e){
+  var b=e.target.closest("[data-g]"); if(!b) return;
+  iGroup=b.dataset.g;
+  try{ localStorage.setItem("storesum.igroup",iGroup) }catch(e2){}
+  this.querySelectorAll("[data-g]").forEach(function(x){ x.setAttribute("aria-pressed",String(x===b)) });
+  if(iGroup==="cat"&&!CATOF){ loadCats().then(render) } else render();
+});
+$("#byItem").addEventListener("toggle",function(e){
+  var d=e.target; if(!d.dataset||d.dataset.cat==null) return;
+  if(d.open) openCat[d.dataset.cat]=1; else delete openCat[d.dataset.cat];
+},true);
+(function(){
+  $("#iSeg").querySelectorAll("[data-g]").forEach(function(x){ x.setAttribute("aria-pressed",String(x.dataset.g===iGroup)) });
+})();
 
 /* ---------- 売上集計の表 ---------- */
 /* 売れた日だけを並べる。押すとその日の中身が下に開く。 */
@@ -739,6 +840,15 @@ $("#byUnit").addEventListener("click",async function(e){
 $("#tabs").addEventListener("click",function(e){
   var b=e.target.closest(".tab[data-v]"); if(!b) return;
   ["day","item","visit"].forEach(function(v){ $("#v-"+v).toggleAttribute("data-off",v!==b.dataset.v) });
+  /* 商品別では日別・月別を出さない。月別のまま来たら、選んでいる月に戻して読み直す */
+  var isItem=(b.dataset.v==="item");
+  $("#unitLn").hidden=isItem;
+  if(isItem&&unit!=="day"){
+    $("#unit").value="day"; syncUnitUI(); unit="day";
+    year=+$("#year").value; month=+$("#month").value;
+    $("#tblTitle").textContent="日ごと";
+    load(false);
+  }
   this.querySelectorAll(".tab").forEach(function(t){ t.setAttribute("aria-selected",String(t===b)) });
   window.scrollTo({top:0});
 });
