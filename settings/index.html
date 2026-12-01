@@ -1494,6 +1494,10 @@ function putChunks(list,cats){
   });
   return p;
 }
+function itemSig(x){
+  return JSON.stringify([x.no||"",x.name||"",x.cat||"",numOf(x.price),numOf(x.cost),x.vendor||"",x.vno||"",
+    numOf(x.par),numOf(x.lot),!!x.del,x.ds?numOf(x.stock):"-"]);
+}
 function pushDirty(){
   var dirty=IT.items.filter(function(x){ return x.d });
   var cats=IT.catsDirty?(IT.cats||[]):null;
@@ -1505,6 +1509,7 @@ function pushDirty(){
       par:numOf(x.par), lot:numOf(x.lot),
       deleted:!!x.del, keepStock:!!x.ds};
   });
+  var sig0=dirty.map(itemSig);
   /* 在庫を手で直していない行は、置き場所の今の在庫で送る（売れたぶんを戻さないため） */
   return Sync.freshStock(rows).then(function(pay){
     var byId={}; pay.forEach(function(r){ byId[r.id]=r });
@@ -1513,7 +1518,8 @@ function pushDirty(){
     });
     return putChunks(pay,cats);
   }).then(function(){
-    dirty.forEach(function(x){ delete x.d; delete x.ds });
+    /* 送っている間に打ち足したものは、まだ送っていない印を残す */
+    dirty.forEach(function(x,i){ if(itemSig(x)===sig0[i]){ delete x.d; delete x.ds } });
     delete IT.catsDirty;
     IT.items=IT.items.filter(function(x){ return !x.del });   /* 消したことは伝えたので手元から外す */
     saveItems(IT);
@@ -1564,6 +1570,9 @@ function pullT8(){
   });
 }
 
+function venSig(v){
+  return JSON.stringify([v.name||"",v.how||"",v.url||"",v.mail||"",v.subject||"",v.body||"",v.note||"",!!v.del]);
+}
 /* 仕入先も商品と同じやり方で、送って受け取る */
 function pushVen(){
   var dirty=VEN.list.filter(function(x){ return x.d });
@@ -1573,8 +1582,10 @@ function pushVen(){
       url:String(v.url||""), mail:String(v.mail||""), subject:String(v.subject||""),
       body:String(v.body||""), note:String(v.note||""), deleted:!!v.del};
   });
+  var sig0=dirty.map(venSig);
   return Sync.vendorPut(pay).then(function(){
-    dirty.forEach(function(x){ delete x.d });
+    /* 送っている間に打ち足したものは、まだ送っていない印を残す（受け取りで消されないように） */
+    dirty.forEach(function(x,i){ if(venSig(x)===sig0[i]) delete x.d });
     VEN.list=VEN.list.filter(function(x){ return !x.del });
     saveVen();
     return dirty.length;
@@ -1650,7 +1661,9 @@ function syncNow(quiet){
     .then(pullItems).then(pullRep).then(pullT8).then(pullVen).then(pullStaff)
     .then(function(){ return window.OrderCfg?OrderCfg.pull():null }).then(function(){
     syncBusy=false; syncErr=""; syncMsg="ほかの端末と同じです（"+hhmm()+" に確認）";
-    renderItems(); renderVen();
+    renderSync();
+    whenNotTyping("#itemTbl",renderItems);
+    whenNotTyping("#venList",renderVen);
     return true;
   }).catch(function(e){
     syncBusy=false;
@@ -1658,6 +1671,28 @@ function syncNow(quiet){
     renderSync();
     if(!quiet) toast("合わせられませんでした："+syncErr);
     return false;      /* 受け取れたかどうかを、呼んだ側が見られるようにする */
+  });
+}
+/* 打っている最中は描き直さない（2026-12-01）。
+   送り終わるたびに一覧を描き直していたので、仕入先や商品の欄を打っていると
+   1秒ほどで入力欄が作り直され、キーボードが閉じて打てなかった。
+   その欄から離れたときに、まとめて描き直す。 */
+function typingIn(box){
+  var a=document.activeElement;
+  return !!(box&&a&&a!==document.body&&box.contains(a)&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
+}
+function whenNotTyping(sel,fn){
+  var box=$(sel);
+  if(!typingIn(box)){ fn(); return }
+  box.__later=fn;
+  if(box.__fo) return;
+  box.__fo=1;
+  box.addEventListener("focusout",function(){
+    setTimeout(function(){
+      if(typingIn(box)) return;            /* 同じ一覧の別の欄に移っただけなら、まだ待つ */
+      var f=box.__later; box.__later=null;
+      if(f) f();
+    },0);
   });
 }
 function queueSync(){
@@ -2732,7 +2767,7 @@ snapTake(false);
    sw.js の CACHE と同じ番号を、ここにも書いておく。直したら両方そろえること。
    この画面そのものが端末にためこまれているときは、ここに古い番号が出る。
    それが狙いで、2台を見くらべれば、どちらが古いかがすぐ分かる。 */
-var APPVER="v156";
+var APPVER="v157";
 $("#appVer").textContent=APPVER;
 $("#verFresh").addEventListener("click",async function(){
   var m=$("#verMsg");
