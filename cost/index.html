@@ -114,6 +114,36 @@ table.sum th:first-child,table.sum td:first-child{text-align:left}
 table.sum td{text-align:right;padding:7px 4px;border-bottom:1px solid var(--line);font-family:var(--mono);white-space:nowrap}
 table.sum td:first-child{font-family:var(--ui);white-space:normal;word-break:break-word}
 table.sum tr.tot td{font-weight:700;border-bottom:none}
+/* レシート写真（2026-12-02） */
+.phbox{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.phbtn{display:inline-flex;align-items:center;gap:6px;border:1px dashed var(--line-2);background:var(--surface-2);
+  border-radius:10px;padding:10px 14px;font-size:14px;font-weight:600;color:var(--ink-2);cursor:pointer}
+.phbtn input{display:none}
+.phprev{width:64px;height:64px;object-fit:cover;border-radius:8px;border:1px solid var(--line)}
+.phmini{border:1px solid var(--line);background:var(--surface-2);border-radius:8px;font-size:12px;
+  padding:3px 8px;cursor:pointer;color:var(--ink-2);margin-top:5px;display:inline-flex;align-items:center;gap:4px}
+.phmini.on{background:#E2F3E8;border-color:#BFE3CB;color:#1E7F45;font-weight:600}
+.phmini.wait{background:var(--warn-bg);border-color:transparent;color:var(--warn)}
+.phmini input{display:none}
+.viewer{position:fixed;inset:0;z-index:90;background:rgba(0,0,0,.88);display:flex;flex-direction:column;
+  align-items:center;justify-content:center;padding:calc(env(safe-area-inset-top,0px) + 12px) 12px calc(env(safe-area-inset-bottom,0px) + 12px)}
+.viewer img{max-width:100%;max-height:calc(100% - 64px);object-fit:contain;background:#fff;border-radius:6px}
+.viewer .vt{color:#fff;font-size:13px;margin-bottom:8px;text-align:center}
+.viewer .btn{margin-top:12px;min-width:140px}
+.alert{border-radius:10px;padding:11px 13px;margin-bottom:12px;font-size:13px;line-height:1.7;
+  background:var(--warn-bg);color:var(--warn);cursor:pointer}
+.alert b{font-weight:800}
+.fy{padding:11px 0;border-bottom:1px solid var(--line)}
+.fy:last-child{border-bottom:none}
+.fy-top{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.fy-name{font-weight:700;font-size:15px}
+.fy-sub{font-size:12px;color:var(--ink-3)}
+.fy-n{margin-left:auto;font-family:var(--mono);font-size:13px}
+.fy-keep{font-size:12px;color:var(--ink-2);margin-top:3px}
+.fy.old .fy-keep{color:var(--warn);font-weight:700}
+.fy-act{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.cfgrow{display:flex;gap:10px;flex-wrap:wrap}
+.cfgrow .fld{flex:1;min-width:140px}
 </style>
 </head>
 <body>
@@ -126,6 +156,7 @@ table.sum tr.tot td{font-weight:700;border-bottom:none}
   <button class="tab" data-v="exp" aria-selected="true">変動費</button>
   <button class="tab" data-v="fix" aria-selected="false">固定費</button>
   <button class="tab" data-v="labor" aria-selected="false">人件費</button>
+  <button class="tab" data-v="photo" aria-selected="false">写真の保管</button>
 </div></div></header>
 
 <main>
@@ -133,6 +164,7 @@ table.sum tr.tot td{font-weight:700;border-bottom:none}
 
   <!-- 変動費 -->
   <section class="view" id="v-exp">
+    <div class="alert" id="phAlert" hidden></div>
     <div class="card">
       <div class="card-h"><h2>経費を入力</h2></div>
       <div class="card-b">
@@ -142,6 +174,14 @@ table.sum tr.tot td{font-weight:700;border-bottom:none}
         <div class="fld"><label for="eAmt">金額（税込）</label>
           <div class="yen"><input type="number" id="eAmt" inputmode="numeric" min="0" placeholder="0"><span>円</span></div></div>
         <div class="fld"><label for="eMemo">メモ（任意）</label><input type="text" id="eMemo" placeholder="例：業者名・品目など" autocomplete="off"></div>
+        <div class="fld"><span class="lbl">レシートの写真（任意）</span>
+          <div class="phbox">
+            <label class="phbtn">📷 <span id="ePhLbl">写真を付ける</span><input type="file" id="ePhFile" accept="image/*"></label>
+            <img class="phprev" id="ePhPrev" alt="付けた写真" hidden>
+            <button class="btn sm ghost" id="ePhOff" hidden>外す</button>
+          </div>
+          <p class="note" style="margin-top:6px">写真は、文字が読める大きさに縮めて保存します（1枚 約150KB）。紙のレシートも、これまでどおり取っておいてください。</p>
+        </div>
         <button class="btn primary wide" id="eAdd">登録する</button>
       </div>
     </div>
@@ -159,6 +199,31 @@ table.sum tr.tot td{font-weight:700;border-bottom:none}
   </section>
 
   <!-- 固定費 -->
+  <!-- レシート写真の保管（2026-12-02） -->
+  <section class="view" id="v-photo" data-off>
+    <div class="card">
+      <div class="card-h"><h2>レシート写真の保管</h2></div>
+      <div class="card-b">
+        <div class="band" style="background:#5b7fa6"><span>保存している写真</span><b id="phTotal">—</b></div>
+        <div id="phPend"></div>
+        <div id="phYears"><div class="empty">読み込んでいます…</div></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-h"><h2>保存期間</h2></div>
+      <div class="card-b">
+        <div class="cfgrow">
+          <div class="fld"><label for="phFy">決算の月</label><select id="phFy"></select></div>
+          <div class="fld"><label for="phKeep">保存する年数</label><select id="phKeep">
+            <option value="7">7年</option><option value="10">10年</option></select></div>
+        </div>
+        <p class="note">年度が終わった日の翌日から数えます。例：決算が3月なら、2026年4月〜2027年3月のレシートは2034年3月31日まで保存します。<br>
+          赤字を次の年に繰り越している年度は、10年の保存が要ることがあります。税理士さんに確かめてください。<br>
+          保存期間を過ぎても<b>勝手には消しません</b>。「まとめて保存」してから「消す」を押してください。まとめて保存は、パソコンのブラウザで開くと確実です。</p>
+      </div>
+    </div>
+  </section>
+
   <section class="view" id="v-fix" data-off>
     <div class="band blue"><span>月間の固定費合計</span><b id="fTotal">¥0</b></div>
     <div class="card">
@@ -210,6 +275,7 @@ table.sum tr.tot td{font-weight:700;border-bottom:none}
 
 <script src="../shared/sync.js"></script>
 <script src="../shared/books.js"></script>
+<script src="../shared/photos.js"></script>
 <script>
 (function(){
 "use strict";
@@ -237,6 +303,183 @@ var ym=ymOf(new Date());   /* 変動費で見ている月 */
 var lday=today;            /* 人件費で見ている日 */
 $("#eDate").value=today;
 
+/* ---------- レシート写真（2026-12-02） ---------- */
+var ePh=null;                 /* 入力中の経費に付けた写真（base64） */
+function phTag(r){
+  if(r.photo){
+    var wait=Photos.pendingIds().indexOf(r.id)>=0;
+    return '<button class="phmini '+(wait?"wait":"on")+'" data-ph="'+esc(r.id)+'">📷 '+(wait?"写真（まだ送っていません）":"写真を見る")+'</button>';
+  }
+  return '<label class="phmini">📷＋ 写真を付ける<input type="file" accept="image/*" data-addph="'+esc(r.id)+'"></label>';
+}
+function phSet(b64){
+  ePh=b64||null;
+  $("#ePhPrev").hidden=!ePh; $("#ePhOff").hidden=!ePh;
+  if(ePh) $("#ePhPrev").src="data:image/jpeg;base64,"+ePh; else $("#ePhPrev").removeAttribute("src");
+  $("#ePhLbl").textContent=ePh?"撮り直す":"写真を付ける";
+}
+$("#ePhFile").addEventListener("change",async function(){
+  var f=this.files&&this.files[0]; this.value=""; if(!f) return;
+  $("#ePhLbl").textContent="縮めています…";
+  try{ phSet(await Photos.shrink(f)) }
+  catch(e){ phSet(ePh); toast((e&&e.message)||"写真を読めませんでした") }
+});
+$("#ePhOff").addEventListener("click",function(){ phSet(null) });
+function phSendMsg(res){
+  if(res.sent) return "";
+  if(!res.stored) return "写真を保存できませんでした（端末がいっぱいです）";
+  if(res.err&&res.err.code==="no_function") return "写真の置き場所がまだありません（SQLを流してください）。写真はこの端末に置いてあります";
+  return "写真はまだ送れていません。つながったら自動で送ります";
+}
+async function attachPhoto(r,b64){
+  var res=await Photos.add(r.id,r.day,b64);
+  var m=phSendMsg(res); if(m) toast(m);
+  renderExp();
+  return res;
+}
+function viewer(id){
+  var r=Books.rows("exp").filter(function(x){ return x.id===id })[0];
+  var w=document.createElement("div"); w.className="viewer";
+  w.innerHTML='<div class="vt">'+(r?esc(dayLabel(r.day)+"　"+r.cat+"　"+yen(r.amount)):"")+'</div>'+
+    '<div class="vt" data-msg>読み込んでいます…</div><img alt="レシートの写真" hidden>'+
+    '<button class="btn" data-close>閉じる</button>';
+  w.addEventListener("click",function(e){ if(e.target===w||e.target.closest("[data-close]")) w.remove() });
+  document.body.appendChild(w);
+  Photos.get(id).then(function(b64){
+    if(!b64){ w.querySelector("[data-msg]").textContent="写真が見つかりませんでした（保存期間を過ぎて消したものかもしれません）"; return }
+    var im=w.querySelector("img"); im.src="data:image/jpeg;base64,"+b64; im.hidden=false;
+    w.querySelector("[data-msg]").remove();
+  }).catch(function(e){ w.querySelector("[data-msg]").textContent="見られませんでした："+((e&&e.message)||"") });
+}
+$("#eList").addEventListener("click",function(e){
+  var b=e.target.closest("[data-ph]"); if(b) viewer(b.dataset.ph);
+});
+$("#eList").addEventListener("change",async function(e){
+  var inp=e.target.closest("[data-addph]"); if(!inp) return;
+  var f=inp.files&&inp.files[0]; if(!f) return;
+  var r=Books.rows("exp").filter(function(x){ return x.id===inp.dataset.addph })[0]; if(!r) return;
+  try{
+    var b64=await Photos.shrink(f);
+    var c={}; Object.keys(r).forEach(function(k){ if(k!=="d") c[k]=r[k] }); c.photo=1;
+    var saved=Books.put(c); if(!saved){ toast("保存できませんでした"); return }
+    var res=await attachPhoto(saved,b64);
+    if(res.sent) toast("✅ 写真を付けました");
+  }catch(err){ toast((err&&err.message)||"写真を読めませんでした") }
+});
+
+/* 保存期間。決算の月と年数は、ほかの端末とも同じにする（meta の photocfg） */
+var phCfg={fy:12,keep:7}, phStats=null;
+(function(){ var h=""; for(var m=1;m<=12;m++) h+='<option value="'+m+'">'+m+'月</option>'; $("#phFy").innerHTML=h })();
+try{ var pc0=JSON.parse(localStorage.getItem("storephotos.cfg")); if(pc0&&pc0.fy) phCfg=pc0 }catch(e){}
+function lastDay(y,m){ return new Date(y,m,0).getDate() }
+/* その日を含む年度 → {key,label,from,to,until(保存の最後の日)} */
+function fyOf(day){
+  var y=+day.slice(0,4), m=+day.slice(5,7), fy=phCfg.fy;
+  var ey=(m<=fy)?y:y+1;                               /* 年度が終わる年 */
+  var from=(fy===12)?ey+"-01-01":(ey-1)+"-"+pad(fy+1)+"-01";
+  var to=ey+"-"+pad(fy)+"-"+pad(lastDay(ey,fy));
+  var label=(fy===12)?ey+"年":(ey-1)+"年度";
+  var until=(ey+phCfg.keep)+"-"+pad(fy)+"-"+pad(lastDay(ey+phCfg.keep,fy));
+  return {key:to,label:label,from:from,to:to,until:until};
+}
+function mb(b){ var m=b/1048576; return m>=100?Math.round(m)+"MB":m>=1?m.toFixed(1)+"MB":Math.max(1,Math.round(b/1024))+"KB" }
+function slash(d){ return d.replace(/-/g,"/") }
+function phYears(){
+  var by={};
+  (phStats||[]).forEach(function(s){
+    if(!/^\d{4}-\d{2}$/.test(s.ym||"")) return;
+    var f=fyOf(s.ym+"-01"); var g=by[f.key]||(by[f.key]=Object.assign({n:0,bytes:0},f));
+    g.n+=s.n; g.bytes+=Number(s.bytes)||0;
+  });
+  return Object.keys(by).sort().reverse().map(function(k){ var g=by[k]; g.old=(today>g.until); return g });
+}
+function renderPhotoAlert(){
+  var old=phStats?phYears().filter(function(g){ return g.old }):[];
+  var el=$("#phAlert");
+  if(!old.length){ el.hidden=true; return }
+  el.hidden=false;
+  el.innerHTML='📷 <b>保存期間を過ぎたレシート写真があります</b>（'+old.map(function(g){ return esc(g.label)+" "+g.n+"枚" }).join("、")+'）<br>'+
+    '「写真の保管」で、まとめて保存してから消してください。';
+}
+function renderPhoto(){
+  $("#phFy").value=String(phCfg.fy); $("#phKeep").value=String(phCfg.keep);
+  var pids=Photos.pendingIds();
+  $("#phPend").innerHTML=pids.length?'<div class="alert" style="cursor:default">まだ送っていない写真が <b>'+pids.length+'枚</b> この端末にあります。'+
+    '<button class="btn sm" id="phFlush" style="margin-left:8px">今すぐ送る</button></div>':"";
+  if(!Books.syncOn()){ $("#phYears").innerHTML='<div class="empty">置き場所につなぐと、ここに年度ごとの枚数が出ます。</div>'; $("#phTotal").textContent="—"; return }
+  if(phStats===null){ $("#phYears").innerHTML='<div class="empty">読み込んでいます…</div>'; return }
+  var ys=phYears(), n=0, b=0; ys.forEach(function(g){ n+=g.n; b+=g.bytes });
+  $("#phTotal").textContent=n+"枚 ／ "+mb(b);
+  $("#phYears").innerHTML=ys.length?ys.map(function(g){
+    return '<div class="fy'+(g.old?" old":"")+'"><div class="fy-top"><span class="fy-name">'+esc(g.label)+'</span>'+
+      '<span class="fy-sub">'+slash(g.from)+'〜'+slash(g.to)+'</span>'+
+      '<span class="fy-n">'+g.n+'枚・'+mb(g.bytes)+'</span></div>'+
+      '<div class="fy-keep">'+(g.old?"保存期間を過ぎました（"+slash(g.until)+" まで）":slash(g.until)+" まで保存")+'</div>'+
+      '<div class="fy-act"><button class="btn sm" data-zip="'+g.key+'">まとめて保存（ZIP）</button>'+
+      (g.old?'<button class="btn sm danger" data-phdel="'+g.key+'">この年度の写真を消す</button>':"")+'</div></div>';
+  }).join(""):'<div class="empty">まだ写真はありません。変動費で経費を入れるときに「📷 写真を付ける」から付けられます。</div>';
+}
+function loadPhotoStats(){
+  if(!Books.syncOn()) { renderPhoto(); return Promise.resolve() }
+  return Sync.photoStats().then(function(r){ phStats=r.items||[] })
+    .catch(function(e){
+      phStats=phStats||[];
+      if(e&&e.code==="no_function") $("#phYears").innerHTML='<div class="empty">写真の置き場所がまだできていません。Supabase で SQL を流してください。</div>';
+      throw e;
+    })
+    .then(function(){ renderPhoto(); renderPhotoAlert() },function(){ renderPhotoAlert() });
+}
+function pullPhotoCfg(){
+  if(!Books.syncOn()) return Promise.resolve();
+  return Sync.metaGet("photocfg").then(function(r){
+    var v=r&&r.v; if(v&&v.fy>=1&&v.fy<=12&&(v.keep===7||v.keep===10)){ phCfg={fy:v.fy,keep:v.keep}; try{ localStorage.setItem("storephotos.cfg",JSON.stringify(phCfg)) }catch(e){} }
+  }).catch(function(){});
+}
+function savePhotoCfg(){
+  phCfg={fy:+$("#phFy").value,keep:+$("#phKeep").value};
+  try{ localStorage.setItem("storephotos.cfg",JSON.stringify(phCfg)) }catch(e){}
+  renderPhoto(); renderPhotoAlert();
+  if(Books.syncOn()) Sync.metaPut("photocfg",phCfg).then(function(){ toast("保存期間を変えました") },function(){ toast("ほかの端末に伝えられませんでした") });
+}
+$("#phFy").addEventListener("change",savePhotoCfg);
+$("#phKeep").addEventListener("change",savePhotoCfg);
+var zipDone={};
+function fileName(id,day){
+  var r=Books.rows("exp").filter(function(x){ return x.id===id })[0];
+  return day+(r?"_"+(r.cat||"")+"_"+(Number(r.amount)||0)+"円"+(r.memo?"_"+String(r.memo).slice(0,20):""):"")+"_"+id;
+}
+$("#v-photo").addEventListener("click",async function(e){
+  if(e.target.closest("#phFlush")){
+    try{ var n=await Photos.flush(); toast(n+"枚送りました"); renderExp(); await loadPhotoStats() }
+    catch(err){ toast("送れませんでした："+((err&&err.message)||"")); renderPhoto() }
+    return;
+  }
+  var z=e.target.closest("[data-zip]");
+  if(z){
+    var g=phYears().filter(function(x){ return x.key===z.dataset.zip })[0]; if(!g) return;
+    z.disabled=true; var t0=z.textContent;
+    try{
+      var out=await Photos.zipRange(g.from,g.to,fileName,function(n){ z.textContent="受け取っています… "+n+"枚" });
+      var a=document.createElement("a"); a.href=URL.createObjectURL(out.blob);
+      a.download="レシート写真_"+g.label+".zip"; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function(){ URL.revokeObjectURL(a.href) },60000);
+      zipDone[g.key]=1;
+      toast(out.n+"枚をZIPにしました。保存できたか確かめてください");
+    }catch(err){ toast("できませんでした："+((err&&err.message)||"")) }
+    z.disabled=false; z.textContent=t0;
+    return;
+  }
+  var d=e.target.closest("[data-phdel]");
+  if(d){
+    var g2=phYears().filter(function(x){ return x.key===d.dataset.phdel })[0]; if(!g2) return;
+    if(!zipDone[g2.key]&&!confirm("まだ「まとめて保存」をしていません。\n保存せずに消すと、もう見られなくなります。それでも消しますか？")) return;
+    if(!confirm(g2.label+"（"+slash(g2.from)+"〜"+slash(g2.to)+"）のレシート写真 "+g2.n+"枚を消します。\n消したあとは元に戻せません。経費の記録（金額など）は残ります。")) return;
+    d.disabled=true;
+    try{ var r=await Sync.photoDelRange(g2.from,g2.to); toast((r.n||0)+"枚消しました"); await loadPhotoStats() }
+    catch(err){ toast("できませんでした："+((err&&err.message)||"")); d.disabled=false }
+  }
+});
+
 /* ---------- 変動費 ---------- */
 function renderExp(){
   $("#eMonth").textContent=ymLabel(ym);
@@ -255,6 +498,7 @@ function renderExp(){
         ' <span class="tag cat">'+esc(r.cat)+'</span>'+(r.pay?'<span class="tag">'+esc(r.pay)+'</span>':"")+'</div>'+
       '<div class="it-amt">'+yen(r.amount)+'</div>'+
       (r.memo?'<div class="it-memo">'+esc(r.memo)+'</div>':"")+
+      phTag(r)+
       '</div><button class="del" data-del="'+esc(r.id)+'" aria-label="消す">🗑</button></div>';
   }).join(""):'<div class="empty">この月の記録はありません</div>';
 }
@@ -262,15 +506,20 @@ $("#eAdd").addEventListener("click",function(){
   var day=$("#eDate").value, amt=parseInt($("#eAmt").value,10);
   if(!parseDay(day)){ toast("日付を入れてください"); return }
   if(isNaN(amt)||amt<=0){ toast("金額を入力してください"); return }
-  var r=Books.put({kind:"exp",day:day,cat:$("#eCat").value,pay:$("#ePay").value,amount:amt,memo:$("#eMemo").value.trim()});
+  var row={kind:"exp",day:day,cat:$("#eCat").value,pay:$("#ePay").value,amount:amt,memo:$("#eMemo").value.trim()};
+  var ph=ePh; if(ph) row.photo=1;
+  var r=Books.put(row);
   if(!r){ toast("保存できませんでした"); return }
-  $("#eAmt").value=""; $("#eMemo").value="";
+  $("#eAmt").value=""; $("#eMemo").value=""; phSet(null);
   ym=day.slice(0,7); renderExp();
   toast("✅ 登録しました");
+  if(ph) attachPhoto(r,ph).then(function(res){ if(res.sent) toast("✅ 写真といっしょに登録しました") });
 });
 $("#eList").addEventListener("click",function(e){
   var b=e.target.closest("[data-del]"); if(!b) return;
-  if(!confirm("この経費を消しますか？")) return;
+  var r0=Books.rows("exp").filter(function(x){ return x.id===b.dataset.del })[0];
+  if(!confirm("この経費を消しますか？"+(r0&&r0.photo?"\n付けたレシートの写真も消えます。":""))) return;
+  if(r0&&r0.photo) Photos.remove(r0.id);
   Books.remove(b.dataset.del);
 });
 document.querySelector("#v-exp .nav").addEventListener("click",function(e){
@@ -469,12 +718,13 @@ Books.onChange(function(){ if(selfEdit){ renderSync(); return } renderAll() });
 Books.onError=function(m){ toast("合わせられませんでした："+m) };
 $("#syncNow").addEventListener("click",function(){ Books.syncNow(false) });
 
-var VIEWS=["exp","fix","labor"];
+var VIEWS=["exp","fix","labor","photo"];
 function show(v){
   if(VIEWS.indexOf(v)<0) v="exp";
   VIEWS.forEach(function(x){ $("#v-"+x).toggleAttribute("data-off",x!==v) });
   document.querySelectorAll(".tab").forEach(function(t){ t.setAttribute("aria-selected",String(t.dataset.v===v)) });
   try{ sessionStorage.setItem("cost.tab",v) }catch(e){}
+  if(v==="photo"){ renderPhoto(); loadPhotoStats().catch(function(){}) }
 }
 document.querySelector(".tabs").addEventListener("click",function(e){
   var b=e.target.closest(".tab[data-v]"); if(!b) return;
@@ -496,9 +746,13 @@ document.addEventListener("visibilitychange",function(){
   today=ymd(new Date());
   Books.reload();
   if(Books.syncOn()) Books.syncNow(true);
+  Photos.flush().then(function(n){ if(n) renderExp() },function(){});
 });
 renderAll();
 if(Books.syncOn()) Books.syncNow(true);
+/* 写真：保存期間を読み、送り残しを送り、期限切れがあれば知らせる */
+pullPhotoCfg().then(function(){ return Photos.flush().catch(function(){}) })
+  .then(function(n){ if(n) renderExp(); return loadPhotoStats() }).catch(function(){});
 /* 開きっぱなしでも、ほかの端末で入れたものが入ってくるように1分おきに見に行く */
 setInterval(function(){
   if(document.visibilityState!=="visible"||!Books.syncOn()) return;

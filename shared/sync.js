@@ -197,6 +197,25 @@
     booksPut: function (rows) {
       return rpc("store_books_put", { p_key: (CFG && CFG.key) || "", p_rows: rows || [] });
     },
+    /* 経費のレシート写真（2026-12-02）。店長用キーだけ */
+    photoPut: function (id, day, data) {
+      return rpc("photo_put", { p_key: (CFG && CFG.key) || "", p_id: id, p_day: day || "", p_data: data });
+    },
+    photoGet: function (id) {
+      return rpc("photo_get", { p_key: (CFG && CFG.key) || "", p_id: id });
+    },
+    photoDel: function (id) {
+      return rpc("photo_del", { p_key: (CFG && CFG.key) || "", p_id: id });
+    },
+    photoStats: function () {
+      return rpc("photo_stats", { p_key: (CFG && CFG.key) || "" });
+    },
+    photoPage: function (from, to, after) {
+      return rpc("photo_page", { p_key: (CFG && CFG.key) || "", p_from: from, p_to: to, p_after: after || "" });
+    },
+    photoDelRange: function (from, to) {
+      return rpc("photo_del_range", { p_key: (CFG && CFG.key) || "", p_from: from, p_to: to });
+    },
     /* 店長へ報告（ご意見箱）。送るのは合言葉、読む・返すのは店長用キー */
     reportSubmit: function (r) {
       return rpc("report_submit", {
