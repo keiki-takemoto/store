@@ -145,6 +145,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--accent);outline-
 <header class="top"><div class="top-in"><div class="tabs" id="tabs">
   <button class="tab" data-v="need" aria-selected="true">足りないもの</button>
   <button class="tab" data-v="sent" aria-selected="false">出したまま</button>
+  <button class="tab" data-v="done" aria-selected="false">送信済み</button>
   <button class="tab" data-v="log" aria-selected="false">履歴</button>
 </div></div></header>
 
@@ -163,6 +164,16 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--accent);outline-
     <div class="card"><div class="sec">
       <h3>出したまま、まだ届いていないもの</h3>
       <div id="sentBody"></div>
+    </div></div>
+  </section>
+
+  <!-- 「届いた」を押した注文が入る（2026-12-01）。前は履歴で月を選ばないと見られなかった -->
+  <section class="view" id="v-done" data-off>
+    <div class="card"><div class="sec">
+      <h3>送信済み（届いたもの）</h3>
+      <div id="doneBody"></div>
+      <p class="note" style="margin-top:10px">「出したまま」で<b>届いた</b>を押した注文が、新しい順に入ります（この60日に出した注文）。<br>
+        それより前のものは「履歴」で月を選んで見てください。</p>
     </div></div>
   </section>
 
@@ -644,7 +655,25 @@ function renderLog(){
     $("#logBody").innerHTML='<div class="empty">この月の注文はありません。</div>';
     return;
   }
-  $("#logBody").innerHTML=logRows.map(function(o){
+  $("#logBody").innerHTML=logRows.map(ordCard).join("");
+}
+/* ---------- 送信済み（届いたもの） ---------- */
+var doneRows=null;
+function renderDone(){
+  var el=$("#doneBody"); if(!el) return;
+  if(doneRows===null){ el.innerHTML='<div class="empty">読み込んでいます…</div>'; return }
+  el.innerHTML=doneRows.length?doneRows.map(ordCard).join("")
+    :'<div class="empty">届いた注文はまだありません。</div>';
+}
+async function pullDone(){
+  if(!on()) return;
+  var t=new Date(), f=new Date(); f.setDate(f.getDate()-60);
+  var ds=function(d){ return d.getFullYear()+"-"+pad2(d.getMonth()+1)+"-"+pad2(d.getDate()) };
+  var r=await Sync.ordersGet(ds(f), ds(t));
+  doneRows=(r.items||[]).filter(function(o){ return o.status==="done" })
+    .sort(function(a,b){ return String(b.got||b.at).localeCompare(String(a.got||a.at)) });
+}
+function ordCard(o){
     var st=o.status==="done"?["done","届いた"]:o.status==="void"?["void","取り消し"]:["sent","発注中"];
     var amt=0; (o.lines||[]).forEach(function(l){ amt+=(Number(l.cost)||0)*(Number(l.qty)||0) });
     return '<div class="ord"><div class="oh"><span class="nm">'+esc(o.vname||"（仕入先）")+'</span>'+
@@ -655,7 +684,6 @@ function renderLog(){
         return esc(l.name)+' <b>'+(l.qty||0)+'</b>';
       }).join("　/　")+'<br>仕入れ '+yen(amt)+
       (o.got?'　／　'+esc(atText(o.got))+' に届いた':'')+'</div></div>';
-  }).join("");
 }
 $("#logGo").addEventListener("click",async function(){
   var m=$("#logMon").value;
@@ -719,20 +747,21 @@ async function load(){
     await pullItems();
     var r=await Sync.ordersGet(null,null);     /* 出したまま届いていないもの */
     sent=r.items||[];
+    try{ await pullDone() }catch(e5){}          /* 送信済みが取れなくても、発注は止めない */
     var d=new Date();
     $("#st").textContent=pad2(d.getHours())+":"+pad2(d.getMinutes())+" に確認　発注中 "+sent.length+"件";
   }catch(e){
     $("#st").textContent="受け取れませんでした："+
       ((window.Sync&&Sync.messageFor&&Sync.messageFor(e))||(e&&e.message)||"");
   }
-  renderNeed(); renderSent();
+  renderNeed(); renderSent(); renderDone();
   busy=false;
 }
 $("#reload").addEventListener("click",function(){ load() });
 
 $("#tabs").addEventListener("click",function(e){
   var b=e.target.closest(".tab[data-v]"); if(!b) return;
-  ["need","sent","log"].forEach(function(v){ $("#v-"+v).toggleAttribute("data-off",v!==b.dataset.v) });
+  ["need","sent","done","log"].forEach(function(v){ $("#v-"+v).toggleAttribute("data-off",v!==b.dataset.v) });
   this.querySelectorAll(".tab").forEach(function(t){ t.setAttribute("aria-selected",String(t===b)) });
   window.scrollTo({top:0});
 });
