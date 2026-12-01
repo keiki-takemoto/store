@@ -1,5 +1,5 @@
 /* オフラインでも開けるようにする。直したら番号を1つ上げること。 */
-const CACHE = "store-v162";
+const CACHE = "store-v163";
 const SHELL = ["./","./index.html","./manifest.webmanifest","./icons/icon-192.png","./icons/icon-512.png",
   "./icons/apple-touch-icon.png","./icons/favicon-32.png",
   "./shift/","./shift/index.html","./shift/setup.html",
@@ -16,7 +16,10 @@ const SHELL = ["./","./index.html","./manifest.webmanifest","./icons/icon-192.pn
   "./cost/","./cost/index.html","./pl/","./pl/index.html",
   "./shared/theme.css","./shared/shift-format.js","./shared/sync.js","./shared/lock.js","./shared/receipt.js","./shared/books.js","./shared/sales.js","./shared/power.js"];
 self.addEventListener("install",(e)=>{e.waitUntil(caches.open(CACHE)
-  .then((c)=>Promise.all(SHELL.map((u)=>c.add(u).catch(()=>null)))).then(()=>self.skipWaiting()))});
+  /* cache:"reload" で必ずネットから取る（2026-12-02）。
+     付けないと、端末が10分ほど持っている古い画面を控えにしてしまい、番号を上げても中身が古いままになっていた
+     （発注の直しがiPhoneに届かなかった原因） */
+  .then((c)=>Promise.all(SHELL.map((u)=>c.add(new Request(u,{cache:"reload"})).catch(()=>null)))).then(()=>self.skipWaiting()))});
 self.addEventListener("activate",(e)=>{e.waitUntil(caches.keys()
   .then((ks)=>Promise.all(ks.filter((k)=>k!==CACHE).map((k)=>caches.delete(k)))).then(()=>self.clients.claim()))});
 /* ---- スマホへの通知 ---- */
@@ -56,14 +59,14 @@ self.addEventListener("fetch",(e)=>{
      新しい版は番号を上げたときに丸ごと入れ替わるので、控えを先に出しても古いままにはならない。 */
   if(req.mode==="navigate"){
     e.respondWith(caches.open(CACHE).then((k)=>k.match(req,{ignoreSearch:true}).then((hit)=>{
-      const net=fetch(req).then((res)=>{if(res&&res.status===200) k.put(req,res.clone());return res});
+      const net=fetch(req.url,{cache:"no-cache",credentials:"same-origin"}).then((res)=>{if(res&&res.status===200) k.put(req,res.clone());return res});
       if(hit){ e.waitUntil(net.catch(()=>null)); return hit }
       return net.catch(()=>caches.match("./index.html"));
     })));
     return;
   }
   e.respondWith(caches.match(req).then((hit)=>{
-    const net=fetch(req).then((res)=>{if(res&&res.status===200){const c=res.clone();caches.open(CACHE).then((k)=>k.put(req,c))}return res}).catch(()=>hit);
+    const net=fetch(req,{cache:"no-cache"}).then((res)=>{if(res&&res.status===200){const c=res.clone();caches.open(CACHE).then((k)=>k.put(req,c))}return res}).catch(()=>hit);
     return hit||net;
   }));
 });
