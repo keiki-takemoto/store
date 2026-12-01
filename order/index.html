@@ -221,6 +221,31 @@ function toast(m){
   clearTimeout(tt); tt=setTimeout(function(){ toastEl.hidden=true },3000);
 }
 
+/* 確かめる窓（2026-12-02）。iPhoneのアプリでは confirm() の窓が出ないことがあり
+   「取り消す」を押しても何も起きなかったので、ページの中に自前で出す */
+function ask(msg,okText){
+  return new Promise(function(res){
+    var w=document.createElement("div");
+    w.style.cssText="position:fixed;inset:0;z-index:100;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px";
+    w.innerHTML='<div style="background:var(--surface);color:var(--ink);border-radius:14px;padding:18px;max-width:420px;width:100%;box-shadow:0 10px 30px rgba(0,0,0,.25)">'+
+      '<div style="white-space:pre-wrap;line-height:1.7;font-size:15px">'+esc(msg)+'</div>'+
+      '<div style="display:flex;gap:10px;justify-content:flex-end;margin-top:16px">'+
+      '<button class="btn" data-a="0">やめる</button>'+
+      '<button class="btn primary" data-a="1">'+esc(okText||"OK")+'</button></div></div>';
+    w.addEventListener("click",function(e){
+      var b=e.target.closest("[data-a]");
+      if(!b&&e.target!==w) return;
+      w.remove(); res(!!(b&&b.dataset.a==="1"));
+    });
+    document.body.appendChild(w);
+  });
+}
+/* できなかった理由を短く出す（「できませんでした」だけだと直しようがない） */
+function why(e){
+  var m=(e&&e.message)||"";
+  return m?"："+m:"";
+}
+
 /* ---------- つなぎ先 ---------- */
 /* 設定の画面と同じ置き場所を借りる。仕入れ値が入るので店長用キーが要る。 */
 var K_SHIFT="shiftadmin.v1", K_ITEM="storeitems.v1", K_VEN="storevendors.v1";
@@ -630,7 +655,9 @@ $("#sentBody").addEventListener("click",async function(e){
          （順番を逆にすると、届いたあとに残りを作りそこねて、残りが消えてしまうため） */
       if(rest.length){
         restId=oid();
-        await Sync.orderPut([{id:restId, at:o2.at, vendor:o2.vendor, vname:o2.vname, how:o2.how,
+        /* o2.at は日本時間で「+09:00」の印が無い。そのまま送ると世界時間と読まれて9時間ずれる（2026-12-02） */
+        var at2=/[zZ]|[+-]\d\d:?\d\d$/.test(String(o2.at||""))?o2.at:(o2.at?o2.at+"+09:00":"");
+        await Sync.orderPut([{id:restId, at:at2, vendor:o2.vendor, vname:o2.vname, how:o2.how,
           lines:rest, note:"分納の残り（"+atText(o2.at)+" の注文）"}]);
       }
       try{ await Sync.orderRecv(ok.dataset.ok,ls) }
@@ -638,15 +665,17 @@ $("#sentBody").addEventListener("click",async function(e){
       toast(rest.length?"在庫に足しました。残りは発注中のままです":"在庫に足しました");
       await pullItems();
       await load();
-    }catch(e2){ toast("できませんでした"); ok.disabled=false }
+    }catch(e2){ toast("できませんでした"+why(e2)); ok.disabled=false }
     return;
   }
   var vd=e.target.closest("[data-void]");
   if(vd){
-    if(!confirm("この注文を取り消しますか？\n（相手に送ったメールや注文は、自分で取り消してください）")) return;
+    if(!await ask("この注文を取り消しますか？\n（相手に送ったメールや注文は、自分で取り消してください）","取り消す")) return;
     vd.disabled=true;
     try{ await Sync.orderVoid(vd.dataset.void); toast("取り消しました"); await load() }
-    catch(e3){ toast("できませんでした"); vd.disabled=false }
+    catch(e3){
+      if(e3&&e3.code==="bad_input"){ toast("もう取り消されているか、届いた扱いになっていました"); await load(); return }
+      toast("できませんでした"+why(e3)); vd.disabled=false }
   }
 });
 
@@ -689,7 +718,7 @@ async function delOrder(o){
   var msg=(o.vname||"仕入先")+"　"+atText(o.at)+" の注文を消しますか？\n\n"+
     (ls.length?"届いたぶんを在庫から引きます：\n"+ls.map(function(l){ return "　"+l.name+"　−"+l.qty }).join("\n")+"\n\n":"")+
     "消したあとは元に戻せません。";
-  if(!confirm(msg)) return false;
+  if(!await ask(msg,"消す")) return false;
   var r0=await Sync.metaGet("orderdel");
   var map=(r0&&r0.v&&typeof r0.v==="object")?r0.v:{};
   if(map[o.id]){ DEL=map; toast("この注文はもう消してあります"); return true }
@@ -739,10 +768,12 @@ function ordCard(o,canDel){
 $("#doneBody").addEventListener("click",async function(e){
   var vd=e.target.closest("[data-void]");
   if(vd){
-    if(!confirm("この注文を消しますか？（まだ届いていないので、在庫は変わりません）\n（相手に送ったメールや注文は、自分で取り消してください）")) return;
+    if(!await ask("この注文を消しますか？（まだ届いていないので、在庫は変わりません）\n（相手に送ったメールや注文は、自分で取り消してください）","消す")) return;
     vd.disabled=true;
     try{ await Sync.orderVoid(vd.dataset.void); toast("消しました"); await load() }
-    catch(e3){ toast("できませんでした"); vd.disabled=false }
+    catch(e3){
+      if(e3&&e3.code==="bad_input"){ toast("もう取り消されているか、届いた扱いになっていました"); await load(); return }
+      toast("できませんでした"+why(e3)); vd.disabled=false }
     return;
   }
   var b=e.target.closest("[data-del]"); if(!b) return;
@@ -751,7 +782,7 @@ $("#doneBody").addEventListener("click",async function(e){
   try{
     if(await delOrder(o)){ toast("消しました"); await load() }
     else b.disabled=false;
-  }catch(e2){ toast("できませんでした"); b.disabled=false }
+  }catch(e2){ toast("できませんでした"+why(e2)); b.disabled=false }
 });
 $("#logGo").addEventListener("click",async function(){
   var m=$("#logMon").value;
