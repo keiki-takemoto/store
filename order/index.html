@@ -846,7 +846,10 @@ async function load(){
     if(window.OrderCfg) await OrderCfg.pull();
     await pullItems();
     var r=await Sync.ordersGet(null,null);     /* 出したまま届いていないもの */
-    sent=r.items||[];
+    /* サーバーの orders_get は、期間なしでも取り消し・届いた注文まで返してしまう（SQLの where の書き方のため）。
+       そのまま出すと、取り消した注文が「発注中」のまま残って見え、もう一度押すと「もう取り消されています」になっていた。
+       ここで「発注中」だけに絞る（2026-12-02） */
+    sent=(r.items||[]).filter(function(o){ return o.status==="sent" });
     try{ await pullDone() }catch(e5){}          /* 送信済みが取れなくても、発注は止めない */
     var d=new Date();
     $("#st").textContent=pad2(d.getHours())+":"+pad2(d.getMinutes())+" に確認　発注中 "+sent.length+"件";
