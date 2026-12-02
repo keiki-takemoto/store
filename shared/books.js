@@ -8,7 +8,9 @@
      exp   … 変動費  {id, kind:"exp",   day:"2026-10-15", cat, pay, amount, memo}
      fix   … 固定費  {id, kind:"fix",   day:"",           name, amount, pay, memo}
      labor … 人件費  {id, kind:"labor", day:"2026-10-15", sid, name, start:"17:00", end:"22:30", wage, fare}
-           wage は入力した時点の時給。あとで名簿の時給を変えても過去の月は変わらない。 */
+           wage は入力した時点の時給。あとで名簿の時給を変えても過去の月は変わらない。
+           auto:1 はシフトから自動で入れたもの（shared/laborauto.js）。
+     laborauto … その日のシフトを人件費に入れ終えた印 {id:"lauto_日付", kind:"laborauto", day} */
 (function (root) {
   "use strict";
   var K = "storebooks.v1", K_SHIFT = "shiftadmin.v1";
@@ -160,6 +162,7 @@
     staff: function () { var s = shift().staff; return Array.isArray(s) ? s : [] },
     shiftMonths: function () { var m = shift().months; return (m && typeof m === "object") ? m : {} },
     syncOn: syncOn, syncNow: syncNow, status: status, reload: reload,
+    busy: function () { return busy }, lastErr: function () { return state.err },
     onChange: function (f) { listeners.push(f) }, onError: null
   };
 })(typeof window !== "undefined" ? window : globalThis);

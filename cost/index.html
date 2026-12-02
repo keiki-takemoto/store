@@ -108,6 +108,13 @@ input:focus,select:focus{outline:2px solid var(--accent);outline-offset:1px}
 .tag.sh{background:var(--accent-2);color:var(--accent)}
 .lr.on{background:#F1F8F3;border-radius:9px;padding-left:8px;padding-right:8px}
 .fill{font-size:11.5px;padding:2px 8px}
+.tag.au{background:#EEF2FA;color:#2B4A7A}
+.auto-note{background:#F1F8F3;border-radius:9px;padding:9px 11px;margin:0 0 10px;color:var(--ink-2,#333)}
+.wl{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}
+.wl:last-child{border-bottom:none}
+.wl b{flex:1;font-weight:600}
+.wl span{font-family:var(--mono)}
+.wl .warn{color:var(--warn);font-weight:600;font-family:var(--ui);font-size:12.5px}
 table.sum{width:100%;border-collapse:collapse;font-size:12.5px}
 table.sum th{font-weight:500;color:var(--ink-3);text-align:right;padding:5px 4px;border-bottom:1px solid var(--line);white-space:nowrap}
 table.sum th:first-child,table.sum td:first-child{text-align:left}
@@ -240,6 +247,9 @@ table.sum tr.tot td{font-weight:700;border-bottom:none}
     <div class="card">
       <div class="card-h"><h2>働いた時間を入れる</h2></div>
       <div class="card-b">
+        <p class="note auto-note"><b>シフトに出ている人は、その日の朝9:00に自動で入ります。</b>
+          AM＝9:10〜13:00、PM＝13:00〜17:00、AMとPMの両方（終日）＝9:10〜17:00 です。
+          入ったあとで時刻を直したり、消したりできます（消した人は、もう一度自動で入ることはありません）。</p>
         <div class="nav"><button class="btn" data-dv="-1" aria-label="前の日">◀</button><b id="lDay"></b><button class="btn" data-dv="1" aria-label="次の日">▶</button></div>
         <button class="back" id="lToday" hidden>今日に戻る</button>
         <div id="lList"></div>
@@ -254,6 +264,14 @@ table.sum tr.tot td{font-weight:700;border-bottom:none}
       <div class="card-b">
         <div class="band org"><span>人件費の合計</span><b id="lTotal">¥0</b></div>
         <div id="lSum"></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-h"><h2>人ごとの時給</h2></div>
+      <div class="card-b">
+        <div id="lWage"></div>
+        <p class="note">時給は <a href="../settings/#staff">設定 → スタッフ</a> で人ごとに入れます。ここで入れた時給で、自動で入る人件費が計算されます。<br>
+          時給を変えても、もう入っている日の分は変わりません（変えた日より後の分から新しい時給になります）。</p>
       </div>
     </div>
   </section>
@@ -276,6 +294,7 @@ table.sum tr.tot td{font-weight:700;border-bottom:none}
 <script src="../shared/sync.js"></script>
 <script src="../shared/books.js"></script>
 <script src="../shared/photos.js"></script>
+<script src="../shared/laborauto.js"></script>
 <script>
 (function(){
 "use strict";
@@ -612,7 +631,7 @@ function lrHTML(p){
   var r=p.rec, n=rowNote(p), st=splitTime(p.label);
   return '<div class="lr'+(r?" on":"")+'" data-sid="'+esc(p.sid)+'">'+
     '<div class="lr-top"><span class="dot" style="background:'+esc(p.color||"#999")+'"></span>'+
-      '<span class="lr-name">'+esc(p.name)+(p.label?' <span class="tag sh">シフト '+esc(p.label)+'</span>':"")+'</span>'+
+      '<span class="lr-name">'+esc(p.name)+(p.label?' <span class="tag sh">シフト '+esc(p.label)+'</span>':"")+(r&&r.auto?' <span class="tag au">自動</span>':"")+'</span>'+
       '<span class="lr-amt">'+(r?yen(Books.laborCost(r)):"")+'</span></div>'+
     '<div class="lr-sub">'+
       '<input type="time" data-f="start" value="'+esc(r?r.start||"":"")+'" aria-label="始まり" step="300"> 〜 '+
@@ -628,6 +647,13 @@ function renderLaborList(){
   var ps=peopleOf(lday);
   $("#lList").innerHTML=ps.length?ps.map(lrHTML).join(""):
     '<div class="empty">名簿にスタッフがいません。<a href="../settings/">設定 → スタッフ</a>で登録してください。</div>';
+}
+function renderWages(){
+  var st=Books.staff();
+  $("#lWage").innerHTML=st.length?st.map(function(s){
+    return '<div class="wl"><span class="dot" style="background:'+esc(s.color||"#999")+'"></span><b>'+esc(s.name)+'</b>'+
+      (typeof s.wage==="number"?'<span>'+s.wage.toLocaleString()+'円</span>':'<span class="warn">まだ入っていません</span>')+'</div>';
+  }).join(""):'<div class="empty">名簿にスタッフがいません</div>';
 }
 function renderLaborSum(){
   var mon=lday.slice(0,7);
@@ -712,7 +738,7 @@ function renderAll(){
   /* 人件費を入力している最中は、打っている欄が消えないよう一覧は描き直さない */
   var a=document.activeElement;
   if(!(a&&$("#lList").contains(a))) renderLaborList();
-  renderLaborSum();
+  renderLaborSum(); renderWages();
 }
 Books.onChange(function(){ if(selfEdit){ renderSync(); return } renderAll() });
 Books.onError=function(m){ toast("合わせられませんでした："+m) };
@@ -753,6 +779,8 @@ if(Books.syncOn()) Books.syncNow(true);
 /* 写真：保存期間を読み、送り残しを送り、期限切れがあれば知らせる */
 pullPhotoCfg().then(function(){ return Photos.flush().catch(function(){}) })
   .then(function(n){ if(n) renderExp(); return loadPhotoStats() }).catch(function(){});
+/* シフトに出ている人を、朝9:00を過ぎたら人件費に入れる */
+LaborAuto.watch(function(n){ toast("シフトから "+n+" 人ぶんの人件費を入れました") });
 /* 開きっぱなしでも、ほかの端末で入れたものが入ってくるように1分おきに見に行く */
 setInterval(function(){
   if(document.visibilityState!=="visible"||!Books.syncOn()) return;

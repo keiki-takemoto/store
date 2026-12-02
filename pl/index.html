@@ -102,6 +102,7 @@ table.mt tr.tot td{font-weight:700;border-bottom:none}
 
 <script src="../shared/sync.js"></script>
 <script src="../shared/books.js"></script>
+<script src="../shared/laborauto.js"></script>
 <script src="../shared/sales.js"></script>
 <script>
 (function(){
@@ -275,6 +276,8 @@ document.addEventListener("visibilitychange",function(){
 });
 renderSync(); draw();
 if(Books.syncOn()) Books.syncNow(true);
+/* シフトに出ている人を、朝9:00を過ぎたら人件費に入れる（経費の画面と同じ） */
+LaborAuto.watch();
 
 if("serviceWorker" in navigator){
   var hadSW=!!navigator.serviceWorker.controller, swReloading=false;
