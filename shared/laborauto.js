@@ -3,7 +3,7 @@
      「働いた時間」に入れる。開いたままでも 9:00 になれば入る
    ・時間帯：AM＝9:10〜13:00、PM＝13:00〜17:00、終日（AMとPM）＝9:10〜17:00、
      「13:00-17:00」のような時刻のシフトはその時刻
-   ・時給は 設定 → スタッフ の人ごとの時給
+   ・時給と交通費（1日）は 設定 → スタッフ の人ごとの金額。交通費は1日1回分
    ・入れたあとは、人件費のタブでふつうに直せる。消したものは二度と入れない
      （その日の分を入れ終えた印 lauto_日付 を残すので）
    ・どの端末で開いても、同じ人・同じ日は1件になる（id を 日付＋人 で決めている）
@@ -81,10 +81,14 @@
     return Promise.resolve(out);
   }
 
-  /* 時給：まず置き場所の名簿（いちばん新しい）、無ければこの端末の名簿 */
+  /* 時給と交通費：まず置き場所の名簿（いちばん新しい）、無ければこの端末の名簿。
+     交通費は w.fare[人] に入れて返す */
   function wages(staff) {
-    var w = {};
-    staff.forEach(function (s) { if (typeof s.wage === "number") w[s.id] = s.wage });
+    var w = {}; w.fare = {};
+    staff.forEach(function (s) {
+      if (typeof s.wage === "number") w[s.id] = s.wage;
+      if (typeof s.fare === "number") w.fare[s.id] = s.fare;
+    });
     if (!Books.syncOn()) return Promise.resolve(w);
     return Sync.metaGet("staff").then(function (r) {
       var rows = (r && Array.isArray(r.v)) ? r.v : [];
@@ -92,6 +96,7 @@
       rows.forEach(function (row) {
         var s = byName[norm(row && row.name)];
         if (s && typeof row.wage === "number") w[s.id] = row.wage;
+        if (s) { if (typeof row.fare === "number") w.fare[s.id] = row.fare; else delete w.fare[s.id] }
       });
       return w;
     }).catch(function () { return w });
@@ -132,7 +137,7 @@
             if (have[sid]) return;                      /* もう手で入れてある人はそのまま */
             var s = staff.filter(function (x) { return x.id === sid })[0];
             var r = { id: "la_" + day + "_" + sid, kind: "labor", day: day, sid: sid, name: s ? s.name : "",
-                      start: per[sid][0], end: per[sid][1], fare: 0, auto: 1 };
+                      start: per[sid][0], end: per[sid][1], fare: w.fare[sid] || 0, auto: 1 };
             if (typeof w[sid] === "number") r.wage = w[sid];
             Books.put(r); n++;
           });

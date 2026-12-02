@@ -78,6 +78,7 @@ details.plain>.in{padding-top:11px}
 .snap .sw b{font-family:var(--mono)}
 .snap .ss{font-size:11.5px;color:var(--ink-3);font-family:var(--mono)}
 .wage,.price{width:82px;text-align:right;font-family:var(--mono);padding:6px 8px}
+.farebox{display:inline-flex;align-items:center;gap:10px;white-space:nowrap}
 .num{width:62px;text-align:right;font-family:var(--mono);padding:6px 7px}
 .no{width:74px;font-family:var(--mono);padding:6px 8px}
 .ri-sub{flex-wrap:wrap;row-gap:7px}
@@ -199,6 +200,7 @@ details.cat .in{padding:2px 12px 10px}
           <button class="btn sm primary" id="addStaff">追加</button>
         </div>
         <p class="note">時給の欄は、数字を直して画面のどこかを押せばそのまま保存されます。空のままでも構いません。<br>
+          <b>交通費（1日）</b>は、シフトに出た日に1回分（往復）の金額です。シフトから人件費が自動で入るとき、一緒に入ります。かからない人は空のままで構いません。<br>
           <b>「リンク」</b>を押すと、<b>その人だけのURL</b>がコピーされます。LINEでその人に送ってください。<br>
           リンクは人ごとに違います。<b>ほかの人に渡さないでください。</b>渡すと、その人の時給が見えてしまいます。<br>
           スタッフを追加すると、そのときにリンクも自動で作られます。<br>
@@ -790,7 +792,8 @@ function sendStaffRows(){
     ensureToks();
     var rows=DB.staff.map(function(x){
       return {name:normName(x.name), disp:x.name, tok:x.tok||"",
-              wage:(typeof x.wage==="number"?x.wage:null)};
+              wage:(typeof x.wage==="number"?x.wage:null),
+              fare:(typeof x.fare==="number"?x.fare:null)};
     }).filter(function(x){ return x.name });
     /* 名簿が空のときは送らない。置き場所の staff_put は
        「送った名前に無い人を消す」作りなので、空で送ると全員消える。
@@ -817,7 +820,9 @@ function renderStaff(){
         '<button class="btn sm ghost" data-ren="'+esc(s.id)+'">名前</button>'+
         '<button class="btn sm ghost" data-del="'+esc(s.id)+'">削除</button></span></div>'+
       '<div class="ri-sub">時給 <input type="number" class="wage" data-wage="'+esc(s.id)+'" min="0" step="10" '+
-        'inputmode="numeric" value="'+(typeof s.wage==="number"?s.wage:"")+'" placeholder="—"> 円</div>'+
+        'inputmode="numeric" value="'+(typeof s.wage==="number"?s.wage:"")+'" placeholder="—"> 円'+
+        '<span class="farebox">交通費（1日） <input type="number" class="wage" data-fare="'+esc(s.id)+'" min="0" step="10" '+
+        'inputmode="numeric" value="'+(typeof s.fare==="number"?s.fare:"")+'" placeholder="0"> 円</span></div>'+
       (colorFor===s.id
         ? '<div class="swatches">'+COLORS.map(function(c){
             return '<button data-setcol="'+esc(s.id)+'" data-c="'+c+'"'+
@@ -867,6 +872,9 @@ function pullStaff(){
       var w=(typeof row.wage==="number")?row.wage:null;
       if(w===null){ if(typeof x.wage==="number"){ delete x.wage; n++ } }
       else if(x.wage!==w){ x.wage=w; n++ }
+      var f=(typeof row.fare==="number")?row.fare:null;     /* 交通費（1日）。2026-12-03に足した */
+      if(f===null){ if(typeof x.fare==="number"){ delete x.fare; n++ } }
+      else if(x.fare!==f){ x.fare=f; n++ }
     });
     /* 置き場所に居ない人は、ここでも消す。送る側（staff_put）が
        同じ考え方なので、そろえておかないと端末ごとに食い違う。 */
@@ -898,6 +906,13 @@ $("#newStaff").addEventListener("keydown",function(e){ if(e.key==="Enter") $("#a
 $("#newWage").addEventListener("keydown",function(e){ if(e.key==="Enter") $("#addStaff").click() });
 
 $("#staffTbl").addEventListener("change",function(e){
+  var fe=e.target.closest("[data-fare]");
+  if(fe){
+    var s3=DB.staff.filter(function(x){ return x.id===fe.dataset.fare })[0]; if(!s3) return;
+    var fv=parseInt(fe.value,10);
+    if(fe.value===""||isNaN(fv)||fv<=0){ delete s3.fare; fe.value="" } else { s3.fare=fv }
+    saveShift(DB); pushStaff(); return;
+  }
   var w=e.target.closest("[data-wage]"); if(!w) return;
   var s=DB.staff.filter(function(x){ return x.id===w.dataset.wage })[0]; if(!s) return;
   var v=parseInt(w.value,10);
@@ -2767,7 +2782,7 @@ snapTake(false);
    sw.js の CACHE と同じ番号を、ここにも書いておく。直したら両方そろえること。
    この画面そのものが端末にためこまれているときは、ここに古い番号が出る。
    それが狙いで、2台を見くらべれば、どちらが古いかがすぐ分かる。 */
-var APPVER="v165";
+var APPVER="v166";
 $("#appVer").textContent=APPVER;
 $("#verFresh").addEventListener("click",async function(){
   var m=$("#verMsg");

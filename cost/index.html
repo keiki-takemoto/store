@@ -114,6 +114,7 @@ input:focus,select:focus{outline:2px solid var(--accent);outline-offset:1px}
 .wl:last-child{border-bottom:none}
 .wl b{flex:1;font-weight:600}
 .wl span{font-family:var(--mono)}
+.wl .wf{font-size:12px;color:var(--ink-3);min-width:92px;text-align:right}
 .wl .warn{color:var(--warn);font-weight:600;font-family:var(--ui);font-size:12.5px}
 table.sum{width:100%;border-collapse:collapse;font-size:12.5px}
 table.sum th{font-weight:500;color:var(--ink-3);text-align:right;padding:5px 4px;border-bottom:1px solid var(--line);white-space:nowrap}
@@ -248,7 +249,7 @@ table.sum tr.tot td{font-weight:700;border-bottom:none}
       <div class="card-h"><h2>働いた時間を入れる</h2></div>
       <div class="card-b">
         <p class="note auto-note"><b>シフトに出ている人は、その日の朝9:00に自動で入ります。</b>
-          AM＝9:10〜13:00、PM＝13:00〜17:00、AMとPMの両方（終日）＝9:10〜17:00 です。
+          AM＝9:10〜13:00、PM＝13:00〜17:00、AMとPMの両方（終日）＝9:10〜17:00 です。交通費も1日1回分入ります。
           入ったあとで時刻を直したり、消したりできます（消した人は、もう一度自動で入ることはありません）。</p>
         <div class="nav"><button class="btn" data-dv="-1" aria-label="前の日">◀</button><b id="lDay"></b><button class="btn" data-dv="1" aria-label="次の日">▶</button></div>
         <button class="back" id="lToday" hidden>今日に戻る</button>
@@ -267,11 +268,11 @@ table.sum tr.tot td{font-weight:700;border-bottom:none}
       </div>
     </div>
     <div class="card">
-      <div class="card-h"><h2>人ごとの時給</h2></div>
+      <div class="card-h"><h2>人ごとの時給と交通費</h2></div>
       <div class="card-b">
         <div id="lWage"></div>
-        <p class="note">時給は <a href="../settings/#staff">設定 → スタッフ</a> で人ごとに入れます。ここで入れた時給で、自動で入る人件費が計算されます。<br>
-          時給を変えても、もう入っている日の分は変わりません（変えた日より後の分から新しい時給になります）。</p>
+        <p class="note">時給と交通費（1日）は <a href="../settings/#staff">設定 → スタッフ</a> で人ごとに入れます。シフトから自動で入るとき、この金額が使われます（交通費はシフトの日に1回分）。<br>
+          時給や交通費を変えても、もう入っている日の分は変わりません（変えた日より後の分から新しい時給になります）。</p>
       </div>
     </div>
   </section>
@@ -652,7 +653,8 @@ function renderWages(){
   var st=Books.staff();
   $("#lWage").innerHTML=st.length?st.map(function(s){
     return '<div class="wl"><span class="dot" style="background:'+esc(s.color||"#999")+'"></span><b>'+esc(s.name)+'</b>'+
-      (typeof s.wage==="number"?'<span>'+s.wage.toLocaleString()+'円</span>':'<span class="warn">まだ入っていません</span>')+'</div>';
+      (typeof s.wage==="number"?'<span>'+s.wage.toLocaleString()+'円</span>':'<span class="warn">時給がまだです</span>')+
+      '<span class="wf">交通費 '+(typeof s.fare==="number"?s.fare.toLocaleString()+'円':'なし')+'</span></div>';
   }).join(""):'<div class="empty">名簿にスタッフがいません</div>';
 }
 function renderLaborSum(){
