@@ -79,6 +79,15 @@ body[data-view="staff"] .top{display:none}
 .prev .tgt{margin-top:10px;padding-top:10px;border-top:1px solid var(--line);
   font-size:13px;color:var(--ink-2);display:flex;align-items:center;gap:8px}
 .prev .tgt b{font-family:var(--mono);font-size:17px;color:var(--ink)}
+/* スペア（10万円）を数えるときは、前日の現金売上は関係ないので目安だけ出す */
+.prev.sp .hd,.prev.sp .amt,.prev.sp .sub{display:none}
+.prev.sp .tgt{margin-top:0;padding-top:0;border-top:none}
+/* レジ金とスペアの切り替え */
+.mseg{display:flex;gap:8px;margin-bottom:12px}
+.mseg button{flex:1;border:1px solid var(--line-2);background:var(--surface);border-radius:12px;
+  padding:13px 4px;font-size:15px;font-weight:700;cursor:pointer;font-family:inherit;color:var(--ink-2)}
+.mseg button:active{transform:translateY(1px)}
+.mseg button[aria-pressed="true"]{background:#2BA55F;border-color:#2BA55F;color:#fff}
 
 /* ---- 数える ---- */
 .sec{font-size:11.5px;color:var(--ink-3);letter-spacing:.06em;margin:14px 2px 6px}
@@ -163,6 +172,9 @@ body[data-pad="1"] main{padding-bottom:calc(var(--footh,96px) + var(--padh,330px
 .log>summary::-webkit-details-marker{display:none}
 .log .when{font-size:13px;color:var(--ink-2);min-width:0}
 .log .when b{display:block;color:var(--ink);font-size:14px}
+.log .kd{display:inline-block;font-size:11px;font-weight:700;border-radius:6px;padding:1px 6px;margin-left:6px;
+  background:var(--surface-2);color:var(--ink-2);border:1px solid var(--line-2)}
+.log .kd.sp{background:#5b7fa6;border-color:#5b7fa6;color:#fff}
 .log .tot{margin-left:auto;font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:17px;font-weight:700;white-space:nowrap}
 .log .in{border-top:1px solid var(--line);padding:4px 14px 12px}
 .log .ln{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid var(--line);font-size:13px}
@@ -206,13 +218,19 @@ body[data-pad="1"] main{padding-bottom:calc(var(--footh,96px) + var(--padh,330px
   <!-- ========== ③ 数える ========== -->
   <div id="v-count" data-off>
     <button type="button" class="backb" id="backList">← 朝の日課にもどる</button>
+    <!-- レジに入れる5万円とは別に、10万円をスペアとして置いてある。
+         こちらも同じように数えられるようにする（竹本さんの指示・2026-12-03）。 -->
+    <div class="mseg" id="mseg">
+      <button type="button" data-m="reg" aria-pressed="true">レジ金（5万円）</button>
+      <button type="button" data-m="spare" aria-pressed="false">スペア（10万円）</button>
+    </div>
     <!-- 前の日に現金で受け取った金額。レジ金が合っているか見るときの手がかり。
          レジ金は常に5万円で合わせる決め（竹本さんの指示・2026-11-26）。 -->
     <div class="prev" id="prev">
       <div class="hd">前日の現金売上</div>
       <div class="amt" id="prevAmt">—</div>
       <div class="sub" id="prevSub">読み込んでいます…</div>
-      <div class="tgt">レジ金は <b>¥50,000</b> で合わせます</div>
+      <div class="tgt"><span><span id="tgtNm">レジ金</span>は</span><b id="tgtAmt">¥50,000</b><span>で合わせます</span></div>
     </div>
 
     <div class="cwrap">
@@ -246,9 +264,10 @@ body[data-pad="1"] main{padding-bottom:calc(var(--footh,96px) + var(--padh,330px
     </div>
 
     <p class="note">
+      <b>いちばん上の「レジ金」「スペア」で、数えるものを切り替えます。</b>スペアの10万円も同じように数えて保存できます。<br>
       <b>段を押してから、テンキーで枚数を打ってください。</b>「次の段へ」で下の段に移ります。<br>
       枚数は空のままで構いません。<br>
-      <b>「保存する」を押すと、朝の日課にチェックが付いて、日課の画面にもどります。</b><br>
+      <b>「保存する」を押すと、日課の画面にもどります。</b>レジ金を保存したときは、朝の日課にチェックも付きます。<br>
       <b>記録は1週間だけ残ります。</b>それより古いものは、この画面を開いたときに自動で消えます。<br>
       記録はこの端末の中だけにあります。ほかの端末とは合わせていません。
     </p>
@@ -265,7 +284,7 @@ body[data-pad="1"] main{padding-bottom:calc(var(--footh,96px) + var(--padh,330px
 <div class="foot" id="foot">
   <div class="foot-in">
     <div>
-      <div class="ttl">レジ金の合計</div>
+      <div class="ttl" id="ttl">レジ金の合計</div>
       <div class="amt" id="total">¥0</div>
       <div class="df" id="diff"></div>
     </div>
@@ -289,7 +308,7 @@ var COINS=[500,100,50,10,5,1];
 
 var K="storecash.v1";
 /* 置き場所の中身
-   { logs:[ {id, at:"2026-11-25T10:41", counts:{"10000":3,…}, total} ],
+   { logs:[ {id, at:"2026-11-25T10:41", kind:"reg"|"spare", counts:{"10000":3,…}, total} ],
      days:{ "2026-11-27":{ staff:"ケイキ", done:{ light:"08:12", music:"08:14", cash:"08:21" } } } }
    記録はこの端末だけ。ほかの端末とは合わせていない（レジ金は端末ごとに違うため）。 */
 var KEEP_DAYS=7;
@@ -393,7 +412,7 @@ $("#tasks").addEventListener("click",function(e){
   var k=b.dataset.k, x=TASKS.filter(function(y){ return y.k===k })[0], t=today();
   /* 「レジ金を計算する」は、押したら数える画面へ。チェックは保存したときに付く。
      まちがって付けたときに外せるよう、もう一度押せば外れるのは3つとも同じ。 */
-  if(x&&x.go&&!t.done[k]){ show(x.go); return }
+  if(x&&x.go&&!t.done[k]){ setMode("reg"); show(x.go); return }
   if(t.done[k]) delete t.done[k]; else t.done[k]=hhmm();
   save(); renderTasks();
 });
@@ -422,7 +441,34 @@ function show(v){
 }
 
 /* ---------- 数える ---------- */
-var cnt={};                                    /* {"10000":3, …} いま打っている枚数 */
+/* 数えるもの。reg … レジに入れる5万円、spare … 別に置いてある10万円のスペア。
+   打っている枚数は別々に覚えておくので、途中で切り替えても消えない。 */
+var MODES={
+  reg:  {nm:"レジ金", target:50000,  lbl:"5万円"},
+  spare:{nm:"スペア", target:100000, lbl:"10万円"}
+};
+var mode="reg";
+var cnts={reg:{},spare:{}};
+var cnt=cnts.reg;                              /* {"10000":3, …} いま打っている枚数 */
+function setMode(m){
+  if(!MODES[m]) m="reg";
+  mode=m; cnt=cnts[m];
+  var M=MODES[m];
+  $("#mseg").querySelectorAll("button[data-m]").forEach(function(b){
+    b.setAttribute("aria-pressed",String(b.dataset.m===m));
+  });
+  $("#prev").classList.toggle("sp",m==="spare");
+  $("#tgtNm").textContent=M.nm;
+  $("#tgtAmt").textContent=yen(M.target);
+  $("#ttl").textContent=M.nm+"の合計";
+  sel=wide()?ALL[0]:null;
+  renderRows(); renderTotal(); renderPad();
+}
+$("#mseg").addEventListener("click",function(e){
+  var b=e.target.closest("button[data-m]"); if(!b||b.dataset.m===mode) return;
+  setMode(b.dataset.m);
+  window.scrollTo({top:0});
+});
 
 function rowHtml(f){
   var n=Number(cnt[f])||0;
@@ -444,18 +490,17 @@ function total(){
   BILLS.concat(COINS).forEach(function(f){ t+=f*(Number(cnt[f])||0) });
   return t;
 }
-/* レジ金は常に5万円で合わせる、とお店で決めている（2026-11-26）。
+/* レジ金は常に5万円、スペアは10万円で合わせる、とお店で決めている（2026-11-26・12-03）。
    数えた合計がここからどれだけ離れているかを、合計のすぐ下に出す。 */
-var TARGET=50000;
 function renderTotal(){
-  var t=total();
+  var t=total(), M=MODES[mode];
   $("#total").textContent=yen(t);
-  var el=$("#diff"), d=t-TARGET;
+  var el=$("#diff"), d=t-M.target;
   el.className="df"+(t?(d===0?" ok":" ng"):"");
   /* まだ1枚も入れていないうちから「▲¥50,000」と出ると驚くので、数え始めてから出す */
   el.textContent = !t ? ""
-    : (d===0 ? "5万円ぴったり"
-             : "5万円より "+(d>0?"+":"−")+"¥"+Math.abs(d).toLocaleString());
+    : (d===0 ? M.lbl+"ぴったり"
+             : M.lbl+"より "+(d>0?"+":"−")+"¥"+Math.abs(d).toLocaleString());
 }
 /* 1か所さわったら、その行と合計だけ直す（全部描き直すと、打っている途中の欄が飛ぶ） */
 function touchRow(f){
@@ -537,13 +582,16 @@ $("#save").addEventListener("click",function(){
   DB.logs.unshift({
     id:String(d.getTime()),
     at:d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())+"T"+pad(d.getHours())+":"+pad(d.getMinutes()),
+    kind:mode,
     counts:JSON.parse(JSON.stringify(cnt)), total:t
   });
-  /* 保存できたら、日課の「レジ金を計算する」にもチェックを付ける（2026-11-27） */
-  var td=today(); if(!td.done.cash) td.done.cash=hhmm();
+  /* レジ金を保存できたら、日課の「レジ金を計算する」にもチェックを付ける（2026-11-27）。
+     スペアのほうは日課には入れていないので、付けない。 */
+  if(mode==="reg"){ var td=today(); if(!td.done.cash) td.done.cash=hhmm() }
   sweep(); save(); renderLogs();
-  cnt={}; sel=wide()?ALL[0]:null; renderRows(); renderTotal(); renderPad();   /* 次の人がそのまま数えられるよう、空に戻す */
-  toast(yen(t)+" を記録しました");
+  var nm=MODES[mode].nm;
+  cnts[mode]={}; setMode("reg");              /* 次の人がそのまま数えられるよう、空に戻す */
+  toast(nm+" "+yen(t)+" を記録しました");
   show("list");
 });
 
@@ -613,12 +661,12 @@ function renderDays(){
         '<span class="when"><b>'+esc(dayLabel(d))+'</b>'+esc(v.staff||"（名前なし）")+'</span>'+
         '<span class="tot">'+n+'/'+TASKS.length+'</span>'+
       '</summary><div class="in">'+lines+'</div></details>';
-  }).join("")+'<div class="sec">レジ金</div>';
+  }).join("")+'<div class="sec">レジ金・スペア</div>';
 }
 function renderLogs(){
   renderDays();
   if(!DB.logs.length){
-    $("#logs").innerHTML='<div class="empty">まだレジ金の記録がありません。<br>「レジ金を計算する」から枚数を入れて保存してください。</div>';
+    $("#logs").innerHTML='<div class="empty">まだレジ金・スペアの記録がありません。<br>「レジ金を計算する」から枚数を入れて保存してください。</div>';
     $("#logNote").textContent="";
     return;
   }
@@ -630,13 +678,15 @@ function renderLogs(){
         var n=Number(x.counts[f]);
         return '<div class="ln"><span>'+yen(f)+' × '+n+'枚</span><b>'+yen(f*n)+'</b></div>';
       }).join("");
-    /* あとから見たときにも、5万円と合っていたかが分かるように出す */
-    var d=(Number(x.total)||0)-TARGET;
-    lines+='<div class="ln"><span>5万円との差</span><b style="color:var('+(d?"--ng":"--ok")+')">'+
+    /* あとから見たときにも、5万円（スペアは10万円）と合っていたかが分かるように出す。
+       kind が無い古い記録はレジ金。 */
+    var M=MODES[x.kind]||MODES.reg, sp=(x.kind==="spare");
+    var d=(Number(x.total)||0)-M.target;
+    lines+='<div class="ln"><span>'+M.lbl+'との差</span><b style="color:var('+(d?"--ng":"--ok")+')">'+
       (d===0?"ぴったり":(d>0?"+":"−")+"¥"+Math.abs(d).toLocaleString())+'</b></div>';
     return '<details class="log">'+
       '<summary>'+
-        '<span class="when"><b>'+(+ymd[1])+'月'+(+ymd[2])+'日（'+w+'）</b>'+p[1]+'</span>'+
+        '<span class="when"><b>'+(+ymd[1])+'月'+(+ymd[2])+'日（'+w+'）</b>'+p[1]+'<span class="kd'+(sp?" sp":"")+'">'+M.nm+'</span></span>'+
         '<span class="tot">'+yen(x.total)+'</span>'+
       '</summary>'+
       '<div class="in">'+lines+
