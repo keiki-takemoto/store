@@ -84,6 +84,13 @@ input:focus,select:focus{outline:2px solid var(--accent);outline-offset:1px}
 .fx:last-child{border-bottom:none}
 .fx-name{font-weight:700;font-size:15px}
 .fx-amt{font-weight:800;font-size:17px;color:#5b7fa6;font-family:var(--mono)}
+.seg{display:flex;gap:6px}
+.seg button{flex:1;border:1px solid var(--line-2);background:var(--surface);border-radius:10px;padding:11px 4px;
+  font-size:14px;font-weight:600;font-family:inherit;color:var(--ink-2);cursor:pointer}
+.seg button[aria-pressed="true"]{background:#5b7fa6;border-color:#5b7fa6;color:#fff}
+.chk{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;margin:2px 0 4px;cursor:pointer}
+.chk input{width:20px;height:20px}
+.fx-rate{font-size:12.5px;color:var(--ink-3);margin-top:3px}
 .fx-amt small{font-size:11px;color:var(--ink-3);font-weight:400;margin-left:3px;font-family:var(--ui)}
 
 /* 下から出てくる編集画面 */
@@ -238,7 +245,9 @@ table.sum tr.tot td{font-weight:700;border-bottom:none}
       <div class="card-h"><h2>固定費リスト</h2><button class="btn sm primary" id="fAdd" style="margin-left:auto">＋ 追加</button></div>
       <div class="card-b">
         <div id="fList"></div>
-        <p class="note">家賃・リース料など、毎月決まって出ていくお金です。ここに入れた月額が、収支表の<b>どの月にもそのまま</b>入ります。行を押すと直したり消したりできます。</p>
+        <p class="note">家賃・リース料など、毎月出ていくお金です。行を押すと直したり消したりできます。<br>
+          <b>毎月決まった金額</b>のものは、収支表の<b>どの月にもそのまま</b>入ります。<br>
+          <b>売上の○%</b>のもの（家賃の歩合など）は、<b>その月の売上 × %</b>で毎月計算します。「歴博委託商品の売上は除く」にしておくと、歴博委託商品の売上を引いてから計算します。</p>
       </div>
     </div>
   </section>
@@ -282,8 +291,16 @@ table.sum tr.tot td{font-weight:700;border-bottom:none}
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sTitle">
     <h3 id="sTitle">固定費を追加</h3>
     <div class="fld"><label for="sName">名称</label><input type="text" id="sName" placeholder="例：家賃・リース料など" autocomplete="off"></div>
-    <div class="fld"><label for="sAmt">金額（税込）</label>
+    <div class="fld"><span class="lbl">払い方</span>
+      <div class="seg" id="sMode"><button type="button" data-m="amt" aria-pressed="true">毎月決まった金額</button><button type="button" data-m="rate" aria-pressed="false">売上の○%</button></div></div>
+    <div class="fld" id="sAmtBox"><label for="sAmt">金額（税込）</label>
       <div class="yen"><input type="number" id="sAmt" inputmode="numeric" min="0" placeholder="0" style="padding-right:62px"><span>円/月</span></div></div>
+    <div id="sRateBox" hidden>
+      <div class="fld"><label for="sRate">売上の何%か</label>
+        <div class="yen"><input type="number" id="sRate" inputmode="decimal" min="0" max="100" step="0.1" placeholder="0" style="padding-right:40px"><span>%</span></div></div>
+      <label class="chk"><input type="checkbox" id="sExc" checked> 歴博委託商品の売上は除く</label>
+      <p class="note" style="margin-top:6px">その月の売上（税込）× この%で、毎月の金額を出します。歴博委託商品は、<a href="../settings/#item">設定 → 商品</a>で種類を「歴博委託商品」にした商品です。</p>
+    </div>
     <div class="fld"><label for="sPay">支払い方法</label><select id="sPay"></select></div>
     <div class="fld"><label for="sMemo">メモ（任意）</label><input type="text" id="sMemo" placeholder="例：契約内容・備考など" autocomplete="off"></div>
     <button class="btn primary wide" id="sSave">保存</button>
@@ -294,6 +311,7 @@ table.sum tr.tot td{font-weight:700;border-bottom:none}
 
 <script src="../shared/sync.js"></script>
 <script src="../shared/books.js"></script>
+<script src="../shared/sales.js"></script>
 <script src="../shared/photos.js"></script>
 <script src="../shared/laborauto.js"></script>
 <script>
@@ -550,22 +568,54 @@ $("#eNow").addEventListener("click",function(){ ym=ymOf(new Date()); renderExp()
 
 /* ---------- 固定費 ---------- */
 var editing=null;
+/* 売上の割合で払うもの（家賃の歩合など）のための、今月の売上。
+   null＝まだ受け取っていない／つないでいない */
+var fixBase=null, fixBaseAt=0, fixBaseYm="";
+function loadFixBase(force){
+  var ymNow=ymOf(new Date());
+  if(!Books.rows("fix").some(Books.isRate)) return;
+  if(!Sales.on()){ fixBase=null; return }
+  if(!force&&fixBaseYm===ymNow&&Date.now()-fixBaseAt<5*60000) return;
+  fixBaseAt=Date.now(); fixBaseYm=ymNow;
+  var p=ymNow.split("-"), last=new Date(+p[0],+p[1],0).getDate();
+  Sales.get(ymNow+"-01",ymNow+"-"+pad(last)).then(function(r){
+    fixBase=(r&&r.connected)?{sales:r.total,consign:r.consign||0}:null;
+    renderFix();
+  },function(){ fixBaseAt=0 });
+}
+function rateText(r){ return "売上の "+(Number(r.rate)||0)+"%"+(r.exc?"（歴博委託商品を除く）":"") }
 function renderFix(){
-  var list=Books.rows("fix");
-  var tot=list.reduce(function(s,r){ return s+(Number(r.amount)||0) },0);
-  $("#fTotal").textContent=yen(tot);
+  var list=Books.rows("fix"), tot=0, wait=false;
+  list.forEach(function(r){ var a=Books.fixAmount(r,fixBase); if(a==null) wait=true; else tot+=a });
+  $("#fTotal").textContent=yen(tot)+(wait?"＋割合のぶん":"");
   $("#fList").innerHTML=list.length?list.map(function(r){
+    var rate=Books.isRate(r), a=Books.fixAmount(r,fixBase), amt;
+    if(!rate) amt=yen(r.amount)+'<small>/月</small>';
+    else if(a==null) amt='<span style="font-size:14px">'+(Sales.on()?"今月の売上を確かめています…":"売上がつながると出ます")+'</span>';
+    else amt=yen(a)+'<small>今月ここまで</small>';
     return '<div class="fx" data-ed="'+esc(r.id)+'"><div class="it-main">'+
       '<div class="row" style="gap:7px"><span class="fx-name">'+esc(r.name)+'</span>'+(r.pay?'<span class="tag">'+esc(r.pay)+'</span>':"")+'</div>'+
-      '<div class="fx-amt">'+yen(r.amount)+'<small>/月</small></div>'+
+      '<div class="fx-amt">'+amt+'</div>'+
+      (rate?'<div class="fx-rate">'+esc(rateText(r))+
+        (fixBase?'　売上 '+yen(fixBase.sales)+(r.exc?'－歴博委託 '+yen(fixBase.consign):""):"")+'</div>':"")+
       (r.memo?'<div class="it-memo">'+esc(r.memo)+'</div>':"")+
       '</div><span class="btn sm">編集</span></div>';
   }).join(""):'<div class="empty">固定費が登録されていません</div>';
+  loadFixBase(false);
 }
+var sMode="amt";
+function setMode(m){
+  sMode=m;
+  document.querySelectorAll("#sMode [data-m]").forEach(function(b){ b.setAttribute("aria-pressed",String(b.dataset.m===m)) });
+  $("#sAmtBox").hidden=(m==="rate"); $("#sRateBox").hidden=(m!=="rate");
+}
+$("#sMode").addEventListener("click",function(e){ var b=e.target.closest("[data-m]"); if(b) setMode(b.dataset.m) });
 function openSheet(r){
   editing=r||null;
   $("#sTitle").textContent=r?"固定費を編集":"固定費を追加";
-  $("#sName").value=r?r.name||"":""; $("#sAmt").value=r&&r.amount!=null?r.amount:"";
+  $("#sName").value=r?r.name||"":""; $("#sAmt").value=r&&r.amount!=null&&!Books.isRate(r)?r.amount:"";
+  $("#sRate").value=r&&Books.isRate(r)?r.rate:""; $("#sExc").checked=r&&Books.isRate(r)?!!r.exc:true;
+  setMode(r&&Books.isRate(r)?"rate":"amt");
   $("#sPay").value=r&&r.pay?r.pay:PAYS[0]; $("#sMemo").value=r?r.memo||"":"";
   $("#sDel").hidden=!r; $("#sheet").hidden=false;
 }
@@ -576,10 +626,16 @@ $("#fList").addEventListener("click",function(e){
   openSheet(Books.rows("fix").filter(function(r){ return r.id===el.dataset.ed })[0]);
 });
 $("#sSave").addEventListener("click",function(){
-  var name=$("#sName").value.trim(), amt=parseInt($("#sAmt").value,10);
+  var name=$("#sName").value.trim(), amt=parseInt($("#sAmt").value,10), rate=parseFloat($("#sRate").value);
   if(!name){ toast("名称を入れてください"); return }
-  if(isNaN(amt)||amt<0){ toast("金額を入れてください"); return }
-  var r={kind:"fix",day:"",name:name,amount:amt,pay:$("#sPay").value,memo:$("#sMemo").value.trim()};
+  var r={kind:"fix",day:"",name:name,pay:$("#sPay").value,memo:$("#sMemo").value.trim()};
+  if(sMode==="rate"){
+    if(isNaN(rate)||rate<=0||rate>100){ toast("何%かを入れてください"); return }
+    r.mode="rate"; r.rate=Math.round(rate*100)/100; r.exc=$("#sExc").checked?1:0; r.amount=0;
+  }else{
+    if(isNaN(amt)||amt<0){ toast("金額を入れてください"); return }
+    r.amount=amt;
+  }
   if(editing) r.id=editing.id;
   if(!Books.put(r)){ toast("保存できませんでした"); return }
   closeSheet(); toast("保存しました");
@@ -774,6 +830,7 @@ document.addEventListener("visibilitychange",function(){
   today=ymd(new Date());
   Books.reload();
   if(Books.syncOn()) Books.syncNow(true);
+  loadFixBase(true);
   Photos.flush().then(function(n){ if(n) renderExp() },function(){});
 });
 renderAll();

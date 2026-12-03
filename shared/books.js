@@ -7,6 +7,8 @@
    1件の形（kind で見分ける）
      exp   … 変動費  {id, kind:"exp",   day:"2026-10-15", cat, pay, amount, memo}
      fix   … 固定費  {id, kind:"fix",   day:"",           name, amount, pay, memo}
+           売上の割合で払うもの（家賃の歩合など。2026-12-03）は
+           {…, mode:"rate", rate:10（%）, exc:1（歴博委託商品の売上は除く）}。amount は使わない
      labor … 人件費  {id, kind:"labor", day:"2026-10-15", sid, name, start:"17:00", end:"22:30", wage, fare}
            wage は入力した時点の時給。あとで名簿の時給を変えても過去の月は変わらない。
            auto:1 はシフトから自動で入れたもの（shared/laborauto.js）。
@@ -86,6 +88,17 @@
   }
   function laborCost(r) { return pay(r) + (Number(r.fare) || 0) }
 
+  /* ---- 固定費の金額 ----
+     base = {sales:その月の売上, consign:そのうち歴博委託商品ぶん}。売上が分からないときは null
+     割合のものは、売上が分からなければ null を返す */
+  function isRate(r) { return r && r.mode === "rate" }
+  function fixAmount(r, base) {
+    if (!isRate(r)) return Number(r.amount) || 0;
+    if (!base) return null;
+    var b = (Number(base.sales) || 0) - (r.exc ? (Number(base.consign) || 0) : 0);
+    return Math.round(Math.max(0, b) * (Number(r.rate) || 0) / 100);
+  }
+
   /* ---- ほかの端末と同じにする ---- */
   var busy = false, timer = null, state = { msg: "", err: "" };
   function pushDirty() {
@@ -159,6 +172,7 @@
   root.Books = {
     rows: rows, inPeriod: inPeriod, put: put, remove: remove,
     minutes: minutes, pay: pay, laborCost: laborCost, toMin: toMin,
+    isRate: isRate, fixAmount: fixAmount,
     staff: function () { var s = shift().staff; return Array.isArray(s) ? s : [] },
     shiftMonths: function () { var m = shift().months; return (m && typeof m === "object") ? m : {} },
     syncOn: syncOn, syncNow: syncNow, status: status, reload: reload,

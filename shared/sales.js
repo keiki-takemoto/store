@@ -4,7 +4,10 @@
    Sales.get(from, to) … from / to は "2026-10-01" の形（両端を含む）
      返すもの（Promise）
        つながっていないとき: {connected:false}
-       つながったとき      : {connected:true, total:売上の合計(円), byDay:{"2026-10-01":円, …}}
+       つながったとき      : {connected:true, total:売上の合計(円), byDay:{"2026-10-01":円, …},
+                              consign:歴博委託商品ぶん(円), consignByDay:{…}}
+       歴博委託商品は 設定 → 商品 で種類を「歴博委託商品」にした商品。
+       値引きのある会計は、明細の金額の割合で分ける（分析の splitAmt と同じ）。
      売上は税込で揃えること（経費も税込で入れているため）。
 
    Sales.rows(from, to) … 会計そのものが要るとき（レジの控え・集計用）
@@ -48,6 +51,39 @@
     });
   }
 
+  /* ---- 歴博委託商品（2026-12-03。家賃を売上の割合で払うときに、ここだけ除くため） ---- */
+  var CONSIGN = "歴博委託商品";
+  var catMap = null, catP = null;
+  function localCats() {
+    var m = {};
+    try {
+      var v = JSON.parse(localStorage.getItem("storeitems.v1"));
+      ((v && v.items) || []).forEach(function (it) { if (!it.del) m[it.id] = String(it.cat || "") });
+    } catch (e) {}
+    return m;
+  }
+  /* 商品の種類は置き場所の商品台帳から（この端末の台帳が古くても合うように） */
+  function cats() {
+    if (catMap) return Promise.resolve(catMap);
+    if (!on()) return Promise.resolve(localCats());
+    if (!catP) catP = root.Sync.itemsGet(null).then(function (r) {
+      var m = {}, n = 0;
+      ((r && r.items) || []).forEach(function (sr) { if (!sr.deleted) { m[sr.id] = String(sr.cat || ""); n++ } });
+      catMap = n ? m : localCats();
+      return catMap;
+    }, function () { catP = null; return localCats() });
+    return catP;
+  }
+  function consignOf(s, m) {
+    var tot = Number(s.total) || 0, sum = 0, con = 0;
+    (s.lines || []).forEach(function (l) {
+      var a = (Number(l.price) || 0) * (Number(l.qty) || 0);
+      sum += a;
+      if (m[l.id] === CONSIGN) con += a;
+    });
+    return (sum && con) ? tot * con / sum : 0;
+  }
+
   function rows(from, to) {
     if (!on()) return Promise.resolve({ connected: false, local: true,
                                         rows: localRows(from, to) });
@@ -60,16 +96,19 @@
   function get(from, to) {
     return rows(from, to).then(function (r) {
       if (!r.connected) return { connected: false };
-      var total = 0, byDay = {};
-      r.rows.forEach(function (s) {
-        if (s.voided) return;                       /* 打ち消した会計は数えない */
-        var a = Number(s.total) || 0;
-        total += a;
-        byDay[s.day] = (byDay[s.day] || 0) + a;
+      return cats().then(function (m) {
+        var total = 0, byDay = {}, consign = 0, conByDay = {};
+        r.rows.forEach(function (s) {
+          if (s.voided) return;                     /* 打ち消した会計は数えない */
+          var a = Number(s.total) || 0, c = consignOf(s, m);
+          total += a; consign += c;
+          byDay[s.day] = (byDay[s.day] || 0) + a;
+          if (c) conByDay[s.day] = (conByDay[s.day] || 0) + c;
+        });
+        return { connected: true, total: total, byDay: byDay, consign: consign, consignByDay: conByDay };
       });
-      return { connected: true, total: total, byDay: byDay };
     });
   }
 
-  root.Sales = { get: get, rows: rows, on: on, localRows: localRows };
+  root.Sales = { get: get, rows: rows, on: on, localRows: localRows, CONSIGN: CONSIGN };
 })(typeof window !== "undefined" ? window : globalThis);

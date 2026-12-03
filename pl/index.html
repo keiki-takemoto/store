@@ -138,19 +138,38 @@ function collect(period){
       d.laborTotal+=c; mon(d,r.day).labor+=c;
     });
     if(d.sales&&d.sales.byDay) Object.keys(d.sales.byDay).forEach(function(k){ mon(d,k).sales+=Number(d.sales.byDay[k])||0 });
-    var fixMonth=fix.reduce(function(s,r){ return s+(Number(r.amount)||0) },0);
-    d.fixItems=fix; d.fixMonth=fixMonth;
+    if(d.sales&&d.sales.consignByDay) Object.keys(d.sales.consignByDay).forEach(function(k){ mon(d,k).consign+=Number(d.sales.consignByDay[k])||0 });
+    /* 固定費は2種類。毎月決まった金額のもの と 売上の○%のもの（家賃の歩合など、2026-12-03）。
+       割合のものは月ごとに「その月の売上（歴博委託商品を除くこともある）× %」で出す */
+    var fixAmt=fix.filter(function(r){ return !Books.isRate(r) }), fixRate=fix.filter(Books.isRate);
+    var fixMonth=fixAmt.reduce(function(s,r){ return s+(Number(r.amount)||0) },0);
+    d.fixItems=fix; d.fixMonth=fixMonth; d.fixAmtOf={};
+    d.rateOfMonth=function(k){        /* その月の、割合のものの合計（売上が無ければ0） */
+      if(!d.sales) return 0;
+      var m=d.months[k]; if(!m) return 0;
+      return fixRate.reduce(function(s,r){ return s+(Books.fixAmount(r,{sales:m.sales,consign:m.consign})||0) },0);
+    };
     if(isYear){
       /* 年間の固定費は「月額 × 動きのあった月の数」で出す（みつ澤と同じ考え方）。
          売上・経費・人件費のどれかが入っている月を数える。まだ来ていない月まで足さないため。 */
       d.active=Object.keys(d.months).filter(function(k){ var m=d.months[k]; return m.sales||m.exp||m.labor }).length;
-      d.fixTotal=fixMonth*d.active;
-    }else d.fixTotal=fixMonth;
+      fixAmt.forEach(function(r){ d.fixAmtOf[r.id]=(Number(r.amount)||0)*d.active });
+      fixRate.forEach(function(r){
+        d.fixAmtOf[r.id]=d.sales?Object.keys(d.months).reduce(function(s,k){ var m=d.months[k];
+          return s+(Books.fixAmount(r,{sales:m.sales,consign:m.consign})||0) },0):null;
+      });
+    }else{
+      fixAmt.forEach(function(r){ d.fixAmtOf[r.id]=Number(r.amount)||0 });
+      fixRate.forEach(function(r){
+        d.fixAmtOf[r.id]=d.sales?Books.fixAmount(r,{sales:d.sales.total,consign:d.sales.consign||0}):null;
+      });
+    }
+    d.fixTotal=fix.reduce(function(s,r){ return s+(d.fixAmtOf[r.id]||0) },0);
     d.cost=d.laborTotal+d.expTotal+d.fixTotal;
     return d;
   });
 }
-function mon(d,day){ var k=String(day||"").slice(0,7); return d.months[k]||(d.months[k]={sales:0,exp:0,labor:0}) }
+function mon(d,day){ var k=String(day||"").slice(0,7); return d.months[k]||(d.months[k]={sales:0,consign:0,exp:0,labor:0}) }
 
 /* ---- 描く ---- */
 function blk(cls,title,val,inner,open){
@@ -177,9 +196,15 @@ function render(d,isYear){
 
   /* 固定費 */
   var mult=isYear?d.active:1;
+  var anyRate=d.fixItems.some(Books.isRate);
   h+=blk("b-fix",P+"の固定費合計",yen(d.fixTotal),lines(d.fixItems.map(function(r){
-    return '<div class="line"><span>'+esc(r.name)+(isYear?'<small>月'+yen(r.amount)+' × '+mult+'か月</small>':"")+'</span><b>'+yen((Number(r.amount)||0)*mult)+'</b></div>' }))+
-    (isYear?'<p class="note">固定費は月額なので、年間は「月額 × 記録のあった月の数（'+mult+'か月）」で出しています。</p>':""));
+    var a=d.fixAmtOf[r.id], sub;
+    if(Books.isRate(r)) sub='売上の'+(Number(r.rate)||0)+'%'+(r.exc?'（歴博委託商品を除く）':'');
+    else sub=isYear?'月'+yen(r.amount)+' × '+mult+'か月':'';
+    return '<div class="line"><span>'+esc(r.name)+(sub?'<small>'+esc(sub)+'</small>':"")+'</span><b>'+(a==null?"—":yen(a))+'</b></div>' }))+
+    (anyRate&&d.sales?'<p class="note">売上 '+yen(S)+' のうち、歴博委託商品は '+yen(d.sales.consign||0)+' です。</p>':"")+
+    (anyRate&&!d.sales?'<p class="note">売上の○%の固定費は、売上がつながると出ます。</p>':"")+
+    (isYear?'<p class="note">決まった金額の固定費は、年間は「月額 × 記録のあった月の数（'+mult+'か月）」で出しています。売上の○%のものは、月ごとの売上で計算して足しています。</p>':""));
 
   /* FL比率 ＝（食材費F＋食材費D＋人件費）÷ 売上 */
   h+='<div class="card"><h3>FL比率（食材費と人件費が売上の何%か）</h3>';
@@ -210,8 +235,8 @@ function render(d,isYear){
     var rows="", t={s:0,l:0,e:0};
     var n=function(v){ v=Math.round(v); return v?(v<0?"▲":"")+Math.abs(v).toLocaleString():"—" };
     for(var m=1;m<=12;m++){
-      var k=year+"-"+pad(m), x=d.months[k]||{sales:0,exp:0,labor:0};
-      var on=x.sales||x.exp||x.labor, fx=on?d.fixMonth:0, pr=x.sales-x.labor-x.exp-fx;
+      var k=year+"-"+pad(m), x=d.months[k]||{sales:0,consign:0,exp:0,labor:0};
+      var on=x.sales||x.exp||x.labor, fx=(on?d.fixMonth:0)+d.rateOfMonth(k), pr=x.sales-x.labor-x.exp-fx;
       t.s+=x.sales; t.l+=x.labor; t.e+=x.exp;
       rows+='<tr><td>'+m+'月</td><td>'+(d.sales?n(x.sales):"—")+'</td><td>'+n(x.labor)+'</td><td>'+n(x.exp)+'</td><td>'+n(fx)+'</td>'+
         '<td>'+(d.sales&&on?'<span class="'+(pr>=0?"plus":"minus")+'">'+n(pr)+'</span>':"—")+'</td></tr>';
