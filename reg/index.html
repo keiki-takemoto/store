@@ -233,6 +233,7 @@ body[data-vfix="1"] .vcell{opacity:.55;pointer-events:none}
 .paybox .amt{text-align:center;border-bottom:1px solid var(--line);padding-bottom:13px;margin-bottom:14px}
 .paybox .amt .k{font-size:13px;color:var(--ink-2)}
 .paybox .amt .v{font-family:var(--mono);font-size:46px;font-weight:800;line-height:1.15}
+.paybox .amt .qty{font-size:17px;font-weight:700;color:var(--ink-2);margin-top:2px}
 .pays{display:flex;gap:10px}
 .pays button{flex:1;border:1px solid var(--line-2);background:var(--surface);color:var(--ink-2);border-radius:12px;
   padding:17px 0;font-size:17px;font-weight:700;cursor:pointer;font-family:inherit;white-space:nowrap}
@@ -478,7 +479,7 @@ body[data-vfix="1"] .vcell{opacity:.55;pointer-events:none}
   <!-- ⑤ 支払い方法 -->
   <div class="pane pay" id="p-pay">
     <div class="paybox">
-      <div class="amt"><div class="v" id="payTot">¥0</div></div>
+      <div class="amt"><div class="v" id="payTot">¥0</div><div class="qty" id="payQty"></div></div>
       <div class="paycols">
         <div class="paymain">
           <div class="pays" id="pays"></div>
@@ -1235,7 +1236,9 @@ function renderPay(){
   renderPays();
   var s=sums();
   $("#payTot").textContent=yen(s.total);
-  /* 会計の画面はお客さまに見せるので、担当・お客さまの種類・点数は出さない（2026-11-28） */
+  /* 会計の画面はお客さまに見せるので、担当・お客さまの種類は出さない（2026-11-28）。
+     点数は出す（竹本さんの指示、2026-12-03） */
+  $("#payQty").textContent="お買い上げ "+s.qty+"点";
   renderQuick(s.total);
   renderChange();
   padTarget();
