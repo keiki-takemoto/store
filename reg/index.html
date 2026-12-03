@@ -250,6 +250,20 @@ body[data-vfix="1"] .vcell{opacity:.55;pointer-events:none}
 .payrow{display:flex;gap:10px;margin-top:15px}
 .payrow .btn{flex:1;padding:17px 0;font-size:18px}
 .payrow .btn.back{flex:0 0 150px}
+/* 預かりのテンキー。幅があるときだけ右に出す（狭い画面は端末のキーボードを使う） */
+.paypad{display:none}
+.fr input.pt-on{border-color:var(--accent);box-shadow:0 0 0 3px rgba(30,58,110,.15)}
+@media (min-width:900px){
+  .paybox{width:min(960px,96%)}
+  .paycols{display:grid;grid-template-columns:1fr 330px;gap:24px;align-items:start}
+  .paypad{display:block}
+  .pp-t{font-size:13px;font-weight:700;color:var(--ink-2);margin-bottom:8px;text-align:center}
+  .pp-k{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .pp-k button{border:1px solid var(--line-2);background:var(--surface);border-radius:12px;min-height:58px;
+    font-size:26px;font-weight:700;font-family:var(--mono);cursor:pointer;color:var(--ink);line-height:1}
+  .pp-k button:active{transform:translateY(1px);background:var(--surface-2)}
+  .pp-k button.fn{font-size:15px;font-family:inherit;color:var(--ink-2);min-height:48px}
+}
 
 /* 会計のあと */
 .done{flex-direction:column;align-items:center;justify-content:center;gap:6px;width:100%;text-align:center}
@@ -465,12 +479,27 @@ body[data-vfix="1"] .vcell{opacity:.55;pointer-events:none}
   <div class="pane pay" id="p-pay">
     <div class="paybox">
       <div class="amt"><div class="v" id="payTot">¥0</div></div>
-      <div class="pays" id="pays"></div>
-      <div class="fr">値引き<input type="text" inputmode="numeric" id="disc" placeholder="0"></div>
-      <div id="cashBox">
-        <div class="fr">預かり<input type="text" inputmode="numeric" id="cashIn" placeholder="0"></div>
-        <div class="quick" id="quick"></div>
-        <div class="change" id="change" hidden>お釣り<span class="v" id="vChange">¥0</span></div>
+      <div class="paycols">
+        <div class="paymain">
+          <div class="pays" id="pays"></div>
+          <div class="fr">値引き<input type="text" inputmode="numeric" id="disc" placeholder="0" data-pt="disc"></div>
+          <div id="cashBox">
+            <div class="fr">預かり<input type="text" inputmode="numeric" id="cashIn" placeholder="0" data-pt="cash"></div>
+            <div class="quick" id="quick"></div>
+            <div class="change" id="change" hidden>お釣り<span class="v" id="vChange">¥0</span></div>
+          </div>
+        </div>
+        <!-- 預かり・値引きを打つテンキー（iPadの横画面のとき） -->
+        <div class="paypad" id="payPad">
+          <div class="pp-t" id="ppT">預かりを打つ</div>
+          <div class="pp-k">
+            <button type="button" data-pk="7">7</button><button type="button" data-pk="8">8</button><button type="button" data-pk="9">9</button>
+            <button type="button" data-pk="4">4</button><button type="button" data-pk="5">5</button><button type="button" data-pk="6">6</button>
+            <button type="button" data-pk="1">1</button><button type="button" data-pk="2">2</button><button type="button" data-pk="3">3</button>
+            <button type="button" data-pk="0">0</button><button type="button" data-pk="00">00</button><button type="button" class="fn" data-pk="b">← 1字</button>
+            <button type="button" class="fn" data-pk="c" style="grid-column:1/-1">ぜんぶ消す</button>
+          </div>
+        </div>
       </div>
       <div class="payrow">
         <button class="btn back" id="backPad">← かごに戻る</button>
@@ -1209,15 +1238,51 @@ function renderPay(){
   /* 会計の画面はお客さまに見せるので、担当・お客さまの種類・点数は出さない（2026-11-28） */
   renderQuick(s.total);
   renderChange();
+  padTarget();
 }
 $("#pays").addEventListener("click",function(e){
   var b=e.target.closest("[data-pay]"); if(!b) return;
   pay=b.dataset.pay;
   renderPays();
   $("#cashBox").hidden=(pay!=="cash");   /* お釣りが要るのは現金だけ */
+  padTarget(pay==="cash"?"cash":"disc");
   renderChange();
 });
 $("#disc").addEventListener("input",function(){ renderPay() });
+
+/* ---- 預かり・値引きのテンキー（2026-12-03） ----
+   打つ先は ふだんは預かり。値引きの欄を押すと値引きに切りかわる。
+   現金以外のときは預かりが無いので値引き。 */
+var padT="cash";
+var wideMQ=window.matchMedia?window.matchMedia("(min-width:900px)"):null;
+function padWide(){ return !!(wideMQ&&wideMQ.matches) }
+function padTarget(t){
+  if(t) padT=t;
+  if(pay!=="cash") padT="disc";
+  var el=padT==="cash"?$("#cashIn"):$("#disc");
+  $("#ppT").textContent=padT==="cash"?"預かりを打つ":"値引きを打つ";
+  ["#cashIn","#disc"].forEach(function(id){
+    var x=$(id);
+    x.classList.toggle("pt-on",padWide()&&x===el);
+    /* テンキーがあるときは、iPadのキーボードを出さない */
+    x.setAttribute("inputmode",padWide()?"none":"numeric");
+  });
+  return el;
+}
+if(wideMQ&&wideMQ.addEventListener) wideMQ.addEventListener("change",function(){ padTarget() });
+["#cashIn","#disc"].forEach(function(id){
+  $(id).addEventListener("focus",function(){ padTarget(this.dataset.pt) });
+  $(id).addEventListener("click",function(){ padTarget(this.dataset.pt) });
+});
+$("#payPad").addEventListener("click",function(e){
+  var b=e.target.closest("[data-pk]"); if(!b) return;
+  var el=padTarget(), k=b.dataset.pk, v=String(el.value||"").replace(/[^0-9]/g,"");
+  if(k==="c") v="";
+  else if(k==="b") v=v.slice(0,-1);
+  else { v=(v==="0"?"":v)+k; v=v.replace(/^0+(?=\d)/,""); if(v.length>7) v=v.slice(0,7) }
+  el.value=v;
+  if(el.id==="disc") renderPay(); else renderChange();
+});
 $("#cashIn").addEventListener("input",renderChange);
 function renderChange(){
   var s=sums(), got=numOf($("#cashIn").value), box=$("#change");
@@ -1239,7 +1304,7 @@ function renderQuick(total){
 }
 $("#quick").addEventListener("click",function(e){
   var b=e.target.closest("[data-c]"); if(!b) return;
-  $("#cashIn").value=b.dataset.c; renderChange();
+  $("#cashIn").value=b.dataset.c; padTarget("cash"); renderChange();
 });
 $("#backPad").addEventListener("click",function(){ show("till") });
 
@@ -1307,7 +1372,7 @@ $("#rcptBtn").addEventListener("click",function(){
 
 $("#nextBtn").addEventListener("click",function(){
   cart=[]; buf=""; guest=""; lastSale=null; pay="cash";
-  $("#disc").value=""; $("#cashIn").value=""; $("#q").value="";
+  $("#disc").value=""; $("#cashIn").value=""; $("#q").value=""; padT="cash";
   renderPays();
   $("#cashBox").hidden=false;
   renderFound(); renderBar();
