@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="ja" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<script src="../shared/nozoom.js"></script>
+<title>棚卸しリスト</title>
+<meta name="description" content="商品を番号順にならべ、棚場所と数を書き込む欄を付けた、棚卸し用の印刷リスト。">
+<meta name="theme-color" content="#2BA55F">
+<link rel="icon" href="../icons/favicon-32.png" sizes="32x32">
+<link rel="stylesheet" href="../shared/theme.css">
+<style>
+/* 棚卸し用の紙（2026-12-04・竹本さんの指示）。
+   番号順にならべて、棚場所と数を手で書き込めるように空欄を付ける。
+   A4たてで印刷する。表の見出しは、ページが変わるたびに上にくり返し出る。 */
+.homebar{background:#2BA55F;color:#fff;display:flex;align-items:center;gap:8px;
+  padding:calc(env(safe-area-inset-top,0px) + 10px) 14px 10px;text-decoration:none;font-weight:700;font-size:15px}
+.homebar span{opacity:.85;font-weight:500;font-size:13px;margin-left:auto}
+main{max-width:980px;margin:0 auto;padding:12px 12px calc(28px + env(safe-area-inset-bottom,0px))}
+.ctl{background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);
+  padding:13px 14px;display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center}
+.ctl label{display:flex;align-items:center;gap:7px;font-size:13.5px;color:var(--ink-2)}
+.ctl select{min-width:150px}
+.ctl .sp{margin-left:auto}
+.ctl .btn{padding:11px 18px;font-size:15px}
+.note{font-size:12px;color:var(--ink-2);line-height:1.8;margin:10px 2px 0}
+.note.warn{color:var(--ng);font-weight:700}
+.empty{font-size:13px;color:var(--ink-3);padding:24px 4px;line-height:1.9;text-align:center}
+.empty a{color:var(--accent)}
+
+.sheet{margin-top:12px;background:#fff;color:#111;border:1px solid var(--line);border-radius:12px;
+  padding:16px 16px 20px;box-shadow:var(--shadow)}
+.sh{display:flex;align-items:baseline;gap:10px 16px;flex-wrap:wrap;margin-bottom:10px}
+.sh h1{font-size:19px;margin:0}
+.sh .meta{font-size:12px;color:#555}
+.sh .sign{margin-left:auto;font-size:12px;color:#333;white-space:nowrap}
+.sh .sign i{display:inline-block;width:110px;border-bottom:1px solid #333;margin-left:4px}
+.tw{overflow-x:auto;-webkit-overflow-scrolling:touch}
+table.ls{width:100%;border-collapse:collapse;font-size:13px;min-width:560px}
+.ls th,.ls td{border:1px solid #999;padding:0 6px;height:30px;vertical-align:middle;text-align:left}
+.ls th{background:#eee;font-size:11.5px;font-weight:700;height:26px;white-space:nowrap}
+.ls td.no{font-family:var(--mono);font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap;width:52px}
+.ls td.nm{line-height:1.3}
+.ls td.ct{font-size:11px;color:#555;width:96px;line-height:1.3}
+.ls td.st{font-family:var(--mono);text-align:right;width:52px;color:#555}
+.ls td.loc{width:140px}
+.ls td.qty{width:62px}
+.ls td.ck{width:30px}
+.ls tbody tr:nth-child(5n) td{border-bottom:2px solid #666}   /* 5行ごとに線を太く。目で追いやすく */
+.foot{font-size:11px;color:#555;margin-top:8px}
+
+@media print{
+  @page{size:A4 portrait;margin:10mm 9mm 12mm}
+  html,body{background:#fff!important}
+  .homebar,.ctl,.note,.toast{display:none!important}
+  main{max-width:none;padding:0}
+  .sheet{border:none;box-shadow:none;padding:0;margin:0;border-radius:0}
+  .tw{overflow:visible}
+  table.ls{min-width:0;font-size:10.5pt}
+  .ls th,.ls td{height:7.4mm;border-color:#777}
+  .ls th{height:6mm;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .ls tr{break-inside:avoid;page-break-inside:avoid}
+  .ls thead{display:table-header-group}
+}
+</style>
+</head>
+<body>
+<script src="../shared/lock.js"></script>
+<script>if(window.Lock) Lock.guard();</script>
+<a class="homebar" href="./">← 在庫管理<span>棚卸しリスト</span></a>
+
+<main>
+  <div class="ctl">
+    <label>カテゴリー <select id="cat"><option value="">ぜんぶ</option></select></label>
+    <label><input type="checkbox" id="showSt"> 帳簿の在庫を出す</label>
+    <label><input type="checkbox" id="showCat" checked> カテゴリーの列を出す</label>
+    <span class="sp"></span>
+    <button type="button" class="btn primary" id="print">🖨 印刷する</button>
+  </div>
+  <p class="note warn" id="appWarn" hidden>
+    ZIPANGレジのアプリの中からは、この紙は印刷できません（アプリはレシート専用のため）。<br>
+    Mac か iPad の <b>Safari</b> で店舗管理を開き、在庫管理 → 棚卸しリスト から印刷してください。
+  </p>
+  <p class="note">
+    商品を<b>番号の小さい順</b>にならべています。<b>棚場所</b>と<b>数</b>は空欄なので、数えながら手で書き込んでください。<br>
+    「帳簿の在庫」は、アプリの中で今そうなっている数です。先入観なく数えたいときは出さないでください。<br>
+    消した商品は出していません。A4たてで印刷され、表の見出しはページごとに出ます。
+  </p>
+
+  <div class="sheet" id="sheet">
+    <div class="empty" id="msg">読み込んでいます…</div>
+  </div>
+</main>
+
+<script src="../shared/sync.js"></script>
+<script>
+(function(){
+"use strict";
+var $=function(s){return document.querySelector(s)};
+function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+function pad2(n){ return ("0"+n).slice(-2) }
+
+/* 商品リストの受け取り方は在庫管理の画面と同じ。見るだけで、書きかえない。 */
+var K_SHIFT="shiftadmin.v1", K_ITEM="storeitems.v1";
+var DB=(function(){ var v=null; try{ v=JSON.parse(localStorage.getItem(K_SHIFT)) }catch(e){} return v||{} })();
+if(window.Sync&&DB.sync&&DB.sync.url) Sync.configure(DB.sync);
+function connected(){ return !!(window.Sync&&DB.sync&&DB.sync.url&&DB.sync.anon&&DB.sync.key) }
+
+var items=[], cats=[], fromLocal=false;
+function localItems(){
+  var v=null; try{ v=JSON.parse(localStorage.getItem(K_ITEM)) }catch(e){}
+  if(Array.isArray((v||{}).cats)) cats=v.cats.slice();
+  fromLocal=true;
+  return (((v||{}).items)||[]).filter(function(x){ return !x.del });
+}
+async function pullItems(){
+  if(!connected()) return localItems();
+  var r=await Sync.itemsGet(null);
+  var out=[];
+  (r.items||[]).forEach(function(sr){
+    if(sr.deleted) return;
+    var it={id:sr.id, name:String(sr.name||""), no:String(sr.no||""), cat:String(sr.cat||"")};
+    if(typeof sr.stock==="number") it.stock=sr.stock;
+    out.push(it);
+  });
+  if(!out.length) return localItems();
+  cats=Array.isArray(r.cats)?r.cats.slice():[];
+  fromLocal=false;
+  return out;
+}
+/* 番号の小さい順。番号が無いものはいちばん後ろ。同じ番号は名前順。 */
+function byNo(a,b){
+  var na=String(a.no||"").trim(), nb=String(b.no||"").trim();
+  if(na&&nb){
+    var ia=parseInt(na,10), ib=parseInt(nb,10);
+    if(!isNaN(ia)&&!isNaN(ib)&&ia!==ib) return ia-ib;
+    if(isNaN(ia)!==isNaN(ib)) return isNaN(ia)?1:-1;
+    if(na!==nb) return na.localeCompare(nb,"ja");
+  }else if(na!==nb){ return na?-1:1 }
+  return String(a.name||"").localeCompare(String(b.name||""),"ja");
+}
+
+function fillCats(){
+  var have={}; items.forEach(function(it){ have[it.cat||""]=1 });
+  var list=cats.filter(function(c){ return have[c] });
+  Object.keys(have).forEach(function(c){ if(c&&list.indexOf(c)<0) list.push(c) });
+  var sel=$("#cat"), cur=sel.value;
+  sel.innerHTML='<option value="">ぜんぶ</option>'+list.map(function(c){
+    return '<option value="'+esc(c)+'">'+esc(c)+'</option>';
+  }).join("")+(have[""]?'<option value="__none">（未分類）</option>':"");
+  sel.value=cur;
+}
+
+function render(){
+  var c=$("#cat").value, st=$("#showSt").checked, sc=$("#showCat").checked;
+  var list=items.filter(function(it){
+    if(!c) return true;
+    if(c==="__none") return !it.cat;
+    return it.cat===c;
+  }).sort(byNo);
+  var d=new Date();
+  var when=d.getFullYear()+"年"+(d.getMonth()+1)+"月"+d.getDate()+"日 "+pad2(d.getHours())+":"+pad2(d.getMinutes());
+  if(!list.length){
+    $("#sheet").innerHTML='<div class="empty">商品がありません。</div>'; return;
+  }
+  var head='<tr><th>No</th><th>商品名</th>'+(sc?'<th>カテゴリー</th>':'')+
+    (st?'<th>帳簿</th>':'')+'<th>棚場所</th><th>数</th><th>✓</th></tr>';
+  var body=list.map(function(it){
+    return '<tr><td class="no">'+esc(it.no||"")+'</td>'+
+      '<td class="nm">'+esc(it.name)+'</td>'+
+      (sc?'<td class="ct">'+esc(it.cat||"")+'</td>':'')+
+      (st?'<td class="st">'+(typeof it.stock==="number"?it.stock:"")+'</td>':'')+
+      '<td class="loc"></td><td class="qty"></td><td class="ck"></td></tr>';
+  }).join("");
+  $("#sheet").innerHTML=
+    '<div class="sh"><h1>棚卸しリスト</h1>'+
+      '<span class="meta">'+esc(c?(c==="__none"?"（未分類）":c):"全商品")+' ・ '+list.length+'点 ・ '+when+' 作成</span>'+
+      '<span class="sign">担当<i></i></span></div>'+
+    '<div class="tw"><table class="ls"><thead>'+head+'</thead><tbody>'+body+'</tbody></table></div>'+
+    '<div class="foot">番号の小さい順'+(fromLocal?' ・ この端末に入っている商品リストから作成（置き場所につないでいないため、最新でないことがあります）':'')+'</div>';
+}
+
+async function load(){
+  try{
+    items=await pullItems();
+  }catch(e){
+    items=localItems();
+    toast("置き場所から受け取れなかったので、この端末の商品リストで作りました");
+  }
+  fillCats();
+  render();
+}
+["#cat","#showSt","#showCat"].forEach(function(s){ $(s).addEventListener("change",render) });
+
+/* ガワのアプリ（ZIPANGレジ）の中では window.print が効かない（レシート専用の作り）。
+   黙って何も起きないと困るので、そのときは案内を出す。 */
+var inApp=!!(window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.zprint);
+$("#appWarn").hidden=!inApp;
+$("#print").addEventListener("click",function(){
+  if(inApp){ $("#appWarn").scrollIntoView({block:"center"}); toast("アプリの中からは印刷できません。Safariで開いてください"); return }
+  window.print();
+});
+
+var toastEl=null,tt=null;
+function toast(m){
+  if(!toastEl){ toastEl=document.createElement("div"); toastEl.className="toast"; document.body.appendChild(toastEl) }
+  toastEl.textContent=m; toastEl.hidden=false;
+  clearTimeout(tt); tt=setTimeout(function(){ toastEl.hidden=true },4000);
+}
+load();
+})();
+</script>
+<script>
+if("serviceWorker" in navigator){
+  window.addEventListener("load",function(){ navigator.serviceWorker.register("../sw.js").catch(function(){}) });
+}
+</script>
+</body>
+</html>
