@@ -73,7 +73,6 @@ table.ls{width:100%;border-collapse:collapse;font-size:13px;min-width:560px}
   body.a3 .sh .meta,body.a3 .sh .sign{font-size:11pt}
 }
 </style>
-<style id="pgSize">@media print{@page{size:A4 portrait}}</style>
 </head>
 <body>
 <script src="../shared/lock.js"></script>
@@ -85,23 +84,12 @@ table.ls{width:100%;border-collapse:collapse;font-size:13px;min-width:560px}
     <label>カテゴリー <select id="cat"><option value="">ぜんぶ</option></select></label>
     <label><input type="checkbox" id="showSt"> 帳簿の在庫を出す</label>
     <label><input type="checkbox" id="showCat" checked> カテゴリーの列を出す</label>
-    <label>用紙 <select id="paper"><option value="a4">A4たて</option><option value="a3">A3たて</option></select></label>
-    <span class="sp"></span>
-    <button type="button" class="btn" id="csv">📄 データで保存</button>
-    <button type="button" class="btn primary" id="print">🖨 印刷する</button>
   </div>
-  <p class="note warn" id="appWarn" hidden>
-    ZIPANGレジのアプリの中からは、印刷も、データでの保存もできません（アプリはレシート専用のため）。<br>
-    Mac か iPad の <b>Safari</b> で店舗管理を開き、在庫管理 → 棚卸しリスト から操作してください。
-  </p>
   <p class="note">
     商品を<b>番号の小さい順</b>にならべています。<b>棚場所</b>と<b>数</b>は空欄なので、数えながら手で書き込んでください。<br>
     「帳簿の在庫」は、アプリの中で今そうなっている数です。先入観なく数えたいときは出さないでください。<br>
     消した商品は出していません。表の見出しはページごとに出ます。<br>
-    <b>A3で出すとき</b>は「用紙」をA3にしたうえで、プリントの画面の<b>用紙サイズもA3</b>にしてください（プリンタがA3に対応している必要があります）。<br>
-    <b>データで保存</b>すると、Excel や Numbers で開けるファイル（CSV）になります。いま絞っているカテゴリーのぶんだけが入ります。<br>
-    数えた数を「在庫数」の列に入れて保存しなおせば、<a href="../settings/#item">設定 → 商品</a>の
-    「エアレジから在庫数を読み込む」から、<b>まとめてアプリに入れられます</b>（空欄の行はさわりません）。
+    印刷用の紙（A3・A4）や Excel 用のデータは、アプリからは出さず、必要なときに竹本さんの Mac で作ります。
   </p>
 
   <div class="sheet" id="sheet">
@@ -168,6 +156,15 @@ function fillCats(){
   sel.value=cur;
 }
 
+function shown(){
+  var c=$("#cat").value;
+  return items.filter(function(it){
+    if(!c) return true;
+    if(c==="__none") return !it.cat;
+    return it.cat===c;
+  }).sort(byNo);
+}
+
 function render(){
   var c=$("#cat").value, st=$("#showSt").checked, sc=$("#showCat").checked;
   var list=shown();
@@ -204,58 +201,6 @@ async function load(){
   render();
 }
 ["#cat","#showSt","#showCat"].forEach(function(s){ $(s).addEventListener("change",render) });
-
-/* 用紙。選んだものはこの端末に覚えておく。 */
-function setPaper(p){
-  if(p!=="a3") p="a4";
-  $("#paper").value=p;
-  document.body.classList.toggle("a3",p==="a3");
-  $("#pgSize").textContent="@media print{@page{size:"+(p==="a3"?"A3":"A4")+" portrait}}";
-  try{ localStorage.setItem("storetana.paper",p) }catch(e){}
-}
-$("#paper").addEventListener("change",function(){ setPaper(this.value) });
-(function(){ var p="a4"; try{ p=localStorage.getItem("storetana.paper")||"a4" }catch(e){} setPaper(p) })();
-
-/* データで保存（CSV）。Excel で文字化けしないよう、頭に BOM を付ける。
-   見出しは 設定 → 商品 の「在庫数を読み込む」がそのまま読める名前にしてある
-   （No＝商品番号で突き合わせ、在庫数が空の行はとばす）。2026-12-04 */
-function shown(){
-  var c=$("#cat").value;
-  return items.filter(function(it){
-    if(!c) return true;
-    if(c==="__none") return !it.cat;
-    return it.cat===c;
-  }).sort(byNo);
-}
-function cell(v){
-  v=String(v==null?"":v);
-  return /[",\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;
-}
-$("#csv").addEventListener("click",function(){
-  if(inApp){ $("#appWarn").scrollIntoView({block:"center"}); toast("アプリの中からは保存できません。Safariで開いてください"); return }
-  var list=shown();
-  if(!list.length){ toast("商品がありません"); return }
-  var lines=[["No","商品名","カテゴリー","帳簿の在庫","棚場所","在庫数"].join(",")];
-  list.forEach(function(it){
-    lines.push([it.no||"", it.name, it.cat||"", (typeof it.stock==="number"?it.stock:""), "", ""].map(cell).join(","));
-  });
-  var c=$("#cat").value, d=new Date();
-  var name="棚卸しリスト_"+(c?(c==="__none"?"未分類":c)+"_":"")+d.getFullYear()+pad2(d.getMonth()+1)+pad2(d.getDate())+".csv";
-  name=name.replace(/[\\\/:*?"<>|]/g,"_");
-  var b=new Blob(["\uFEFF"+lines.join("\r\n")+"\r\n"],{type:"text/csv"}), u=URL.createObjectURL(b);
-  var a=document.createElement("a"); a.href=u; a.download=name; document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(function(){ URL.revokeObjectURL(u) },1500);
-  toast(list.length+"点を保存しました");
-});
-
-/* ガワのアプリ（ZIPANGレジ）の中では window.print が効かない（レシート専用の作り）。
-   黙って何も起きないと困るので、そのときは案内を出す。 */
-var inApp=!!(window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.zprint);
-$("#appWarn").hidden=!inApp;
-$("#print").addEventListener("click",function(){
-  if(inApp){ $("#appWarn").scrollIntoView({block:"center"}); toast("アプリの中からは印刷できません。Safariで開いてください"); return }
-  window.print();
-});
 
 var toastEl=null,tt=null;
 function toast(m){
