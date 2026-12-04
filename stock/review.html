@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="ja" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<script src="../shared/nozoom.js"></script>
+<title>棚卸しの確認</title>
+<meta name="description" content="スタッフが数えた棚卸しの数を店長が確かめて、在庫に反映する画面。">
+<meta name="theme-color" content="#2BA55F">
+<link rel="icon" href="../icons/favicon-32.png" sizes="32x32">
+<link rel="stylesheet" href="../shared/theme.css">
+<style>
+/* 月次の棚卸し・店長用（2026-12-05）。かぎの内側（仕入れ値と帳簿の数が見えるため）。
+   スタッフが count.html で打った数（shared/tana.js）を見て、
+   ①帳簿と違うものを確かめる ②おかしいものは「数え直し」を頼む ③「在庫に反映」 の順。
+   反映するときは、数えたあとに売れた・届いたぶんを足し引きする（数えた数 ＋ いまの帳簿 − 数えたときの帳簿）。 */
+.homebar{background:#2BA55F;color:#fff;display:flex;align-items:center;gap:8px;
+  padding:calc(env(safe-area-inset-top,0px) + 10px) 14px 10px;text-decoration:none;font-weight:700;font-size:15px}
+.homebar span{opacity:.85;font-weight:500;font-size:13px;margin-left:auto}
+main{max-width:860px;margin:0 auto;padding:12px 12px calc(32px + env(safe-area-inset-bottom,0px))}
+.monbar{display:flex;align-items:center;justify-content:center;gap:14px;margin:4px 0 12px}
+.monbar button{border:1px solid var(--line-2);background:var(--surface);border-radius:10px;width:42px;height:38px;
+  font-size:20px;cursor:pointer;color:var(--ink)}
+.monbar .mon{font-size:18px;font-weight:800;min-width:150px;text-align:center}
+.card{margin-bottom:12px}
+.sec{padding:13px 15px}
+.note{font-size:12.5px;color:var(--ink-2);line-height:1.8;margin:10px 0 0}
+.empty{font-size:13.5px;color:var(--ink-3);padding:18px 4px;text-align:center;line-height:1.8}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+@media (max-width:620px){ .stats{grid-template-columns:repeat(2,1fr)} }
+.stat{background:var(--surface-2);border-radius:10px;padding:10px 11px}
+.stat .k{font-size:11.5px;color:var(--ink-3)}
+.stat .v{font-size:21px;font-weight:800;font-family:var(--mono);font-variant-numeric:tabular-nums;line-height:1.3}
+.stat .v small{font-size:12px;color:var(--ink-3);font-weight:600}
+.stat .v.ng{color:var(--ng)} .stat .v.ok{color:var(--ok)}
+table.t{width:100%;border-collapse:collapse;font-size:13px}
+.t th{font-size:11px;color:var(--ink-3);font-weight:600;text-align:left;padding:5px 6px;border-bottom:1px solid var(--line)}
+.t td{padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
+.t td.n{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+.t td.no{color:var(--ink-3);width:40px}
+.t td small{display:block;font-size:11px;color:var(--ink-3)}
+.t td.ng{color:var(--ng);font-weight:700} .t td.ok{color:var(--ok);font-weight:700}
+.t .bar{height:6px;background:var(--surface-2);border-radius:3px;overflow:hidden;min-width:60px}
+.t .bar i{display:block;height:100%;background:#2BA55F}
+.rq{border:1px solid var(--line-2);background:var(--surface);border-radius:9px;padding:7px 9px;font:inherit;
+  font-size:12px;font-weight:700;cursor:pointer;color:var(--ink-2);white-space:nowrap}
+.rq[aria-pressed="true"]{background:var(--ng-bg);border-color:var(--ng);color:var(--ng)}
+.tw{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.apply{display:flex;flex-direction:column;gap:10px}
+.apply .btn{padding:15px;font-size:16px}
+.done{background:var(--ok-bg);border-radius:10px;padding:11px 13px;font-size:13.5px;line-height:1.7}
+details summary{cursor:pointer;font-size:13.5px;font-weight:700;padding:4px 0}
+.warn{color:var(--ng);font-weight:700}
+</style>
+</head>
+<body>
+<script src="../shared/lock.js"></script>
+<script>if(window.Lock) Lock.guard();</script>
+<a class="homebar" href="./">← 在庫管理<span>棚卸しの確認（店長）</span></a>
+
+<main>
+  <div class="monbar">
+    <button type="button" id="mPrev" aria-label="前の月">‹</button>
+    <div class="mon" id="mLbl">—</div>
+    <button type="button" id="mNext" aria-label="次の月">›</button>
+  </div>
+  <p class="note warn" id="offMsg" hidden></p>
+
+  <div class="card">
+    <div class="card-h"><h2>① 進み具合</h2><span class="hint" id="upd"></span></div>
+    <div class="sec">
+      <div class="stats" id="stats"></div>
+      <div class="tw" style="margin-top:12px"><table class="t" id="cats"></table></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-h"><h2>② 帳簿と違う商品</h2><span class="hint" id="dHint"></span></div>
+    <div class="sec">
+      <div class="tw"><table class="t" id="diffs"></table></div>
+      <p class="note">金額の大きい順です。<b>帳簿</b>は、スタッフが数えたときの帳簿の数です。<br>
+        おかしいと思うものは<b>「数え直し」</b>を押すと、スタッフの画面の「数え直し」に出ます。
+        スタッフが数え直すと、ここが新しい数に変わります。</p>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-h"><h2>③ 在庫に反映</h2></div>
+    <div class="sec apply" id="apply"></div>
+  </div>
+
+  <div class="card">
+    <div class="sec">
+      <details id="todoBox"><summary id="todoSum">まだ数えていない商品</summary>
+        <div class="tw"><table class="t" id="todo"></table></div></details>
+    </div>
+  </div>
+</main>
+
+<script src="../shared/sync.js"></script>
+<script src="../shared/tana.js"></script>
+<script>
+(function(){
+"use strict";
+var $=function(s){return document.querySelector(s)};
+function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+function pad2(n){ return ("0"+n).slice(-2) }
+function numOf(v){ return (typeof v==="number"&&isFinite(v))?v:null }
+function yen(n){ var v=Math.round(Number(n)||0); return (v<0?"−":"")+"¥"+Math.abs(v).toLocaleString("ja-JP") }
+function sgn(n){ return n>0?"+"+n:(n<0?"−"+Math.abs(n):"0") }
+function hm(ms){ var d=new Date(ms); return (d.getMonth()+1)+"/"+d.getDate()+" "+pad2(d.getHours())+":"+pad2(d.getMinutes()) }
+
+var K_SHIFT="shiftadmin.v1";
+var SDB=(function(){ var v=null; try{ v=JSON.parse(localStorage.getItem(K_SHIFT)) }catch(e){} return v||{} })();
+if(window.Sync&&SDB.sync&&SDB.sync.url) Sync.configure(SDB.sync);
+function connected(){ return !!(window.Sync&&SDB.sync&&SDB.sync.url&&SDB.sync.anon&&SDB.sync.key) }
+
+var items=[], byId={}, cats=[], M=null;
+async function pullItems(){
+  var r=await Sync.itemsGet(null), out=[];
+  (r.items||[]).forEach(function(s){
+    if(s.deleted) return;
+    out.push({id:s.id, no:String(s.no||""), name:String(s.name||""), cat:String(s.cat||""),
+      stock:numOf(s.stock), cost:numOf(s.cost)});
+  });
+  cats=Array.isArray(r.cats)?r.cats.slice():[];
+  return out;
+}
+function byNo(a,b){
+  var ia=parseInt(a.no,10), ib=parseInt(b.no,10);
+  if(isNaN(ia)!==isNaN(ib)) return isNaN(ia)?1:-1;
+  if(!isNaN(ia)&&ia!==ib) return ia-ib;
+  return String(a.name).localeCompare(String(b.name),"ja");
+}
+function D(){ return Tana.doc() }
+function ent(id){ var c=D().c[id]; return c&&typeof c.n==="number"?c:null }
+function book(it,c){ return numOf(c.bk)!==null?c.bk:it.stock }
+function reOn(id){ var r=D().re[id]; if(!r||!r.on) return false; var c=D().c[id]; return !c||(c.at||0)<r.at }
+/* 反映していない（前の反映より後に数えた・直した）もの */
+function pending(){
+  var ap=D().ap, t=ap?ap.at:0;
+  return items.filter(function(it){ var c=ent(it.id); return c&&(c.at||0)>t });
+}
+
+function render(){
+  var counted=0, diff=0, dy=0, val=0, noCost=0, byCat={}, rows=[], todo=[];
+  items.forEach(function(it){
+    var k=it.cat||"（未分類）";
+    var g=byCat[k]||(byCat[k]={all:0,done:0,diff:0}); g.all++;
+    var c=ent(it.id);
+    if(!c){ todo.push(it); return }
+    counted++; g.done++;
+    if(it.cost===null) noCost++;
+    else val+=c.n*it.cost;
+    var b=book(it,c);
+    var d=b===null?null:c.n-b;
+    if(d){
+      diff++; g.diff++;
+      var y=it.cost===null?null:d*it.cost;
+      if(y!==null) dy+=y;
+      rows.push({it:it,c:c,b:b,d:d,y:y});
+    }
+  });
+  $("#stats").innerHTML=
+    '<div class="stat"><div class="k">数えた</div><div class="v">'+counted+'<small> / '+items.length+'点</small></div></div>'+
+    '<div class="stat"><div class="k">帳簿と違う</div><div class="v'+(diff?" ng":" ok")+'">'+diff+'<small>点</small></div></div>'+
+    '<div class="stat"><div class="k">差の金額（仕入れ値）</div><div class="v'+(dy<0?" ng":"")+'">'+yen(dy)+'</div></div>'+
+    '<div class="stat"><div class="k">数えた在庫の金額（仕入れ値）</div><div class="v">'+yen(val)+'</div></div>';
+  var order=cats.slice(); Object.keys(byCat).forEach(function(k){ if(order.indexOf(k)<0) order.push(k) });
+  order=order.filter(function(k){ return byCat[k] });
+  $("#cats").innerHTML='<tr><th>カテゴリー</th><th>進み具合</th><th style="text-align:right">数えた</th><th style="text-align:right">違う</th></tr>'+
+    order.map(function(k){
+      var g=byCat[k], p=g.all?Math.round(g.done/g.all*100):0;
+      return '<tr><td>'+esc(k)+'</td><td><div class="bar"><i style="width:'+p+'%"></i></div></td>'+
+        '<td class="n">'+g.done+' / '+g.all+'</td><td class="n'+(g.diff?" ng":"")+'">'+g.diff+'</td></tr>';
+    }).join("");
+  $("#upd").textContent=noCost?("仕入れ値が無い商品 "+noCost+"点は金額に入っていません"):"";
+
+  rows.sort(function(a,b){ return Math.abs(b.y||0)-Math.abs(a.y||0)||Math.abs(b.d)-Math.abs(a.d) });
+  $("#dHint").textContent=rows.length?rows.length+"点":"";
+  $("#diffs").innerHTML=rows.length
+    ? '<tr><th>No</th><th>商品</th><th style="text-align:right">帳簿</th><th style="text-align:right">数えた</th><th style="text-align:right">差</th><th style="text-align:right">金額</th><th></th></tr>'+
+      rows.map(function(r){
+        var on=reOn(r.it.id);
+        return '<tr><td class="no n">'+esc(r.it.no)+'</td>'+
+          '<td>'+esc(r.it.name)+'<small>'+esc(r.it.cat||"")+(r.c.by?' ・ '+esc(r.c.by):'')+' ・ '+hm(r.c.at)+'</small></td>'+
+          '<td class="n">'+r.b+'</td><td class="n">'+r.c.n+'</td>'+
+          '<td class="n '+(r.d<0?"ng":"ok")+'">'+sgn(r.d)+'</td>'+
+          '<td class="n">'+(r.y===null?"—":yen(r.y))+'</td>'+
+          '<td><button type="button" class="rq" data-re="'+esc(r.it.id)+'" aria-pressed="'+on+'">'+(on?"頼んだ":"数え直し")+'</button></td></tr>';
+      }).join("")
+    : '<tr><td class="empty">'+(counted?"帳簿と違う商品はありません。":"まだだれも数えていません。")+'</td></tr>';
+
+  $("#todoSum").textContent="まだ数えていない商品（"+todo.length+"点）";
+  $("#todo").innerHTML=todo.slice(0,400).map(function(it){
+    return '<tr><td class="no n">'+esc(it.no)+'</td><td>'+esc(it.name)+'<small>'+esc(it.cat||"")+'</small></td><td class="n">帳簿 '+(it.stock===null?"—":it.stock)+'</td></tr>';
+  }).join("")+(todo.length>400?'<tr><td colspan="3" class="empty">ほか '+(todo.length-400)+'点</td></tr>':'');
+
+  var ap=D().ap, pend=pending(), re=items.filter(function(it){ return reOn(it.id) }).length;
+  var h='';
+  if(ap) h+='<div class="done"><b>'+hm(ap.at)+' に反映しました</b>（'+esc(ap.by||"")+'・'+ap.n+'点・差 '+sgn(ap.dq)+'個・'+yen(ap.dy)+'）</div>';
+  if(pend.length){
+    h+='<p class="note" style="margin:0">数えた商品 <b>'+pend.length+'点</b>の在庫を、数えた数に置きかえます。'+
+      '<b>数えていない商品はさわりません。</b><br>'+
+      '数えたあとに売れた・届いたぶんは、自動で足し引きします（数えた数 ＋ いまの帳簿 − 数えたときの帳簿）。'+
+      (re?'<br><span class="warn">数え直しを頼んでいる商品が '+re+'点あります。数え直しが済んでから反映するのがおすすめです。</span>':'')+
+      (counted<items.length?'<br>まだ数えていない商品が '+(items.length-counted)+'点あります。':'')+'</p>'+
+      '<button type="button" class="btn primary" id="go">在庫に反映する（'+pend.length+'点）</button>';
+  }else{
+    h+='<p class="note" style="margin:0">'+(ap?"反映したあとに数えた商品はありません。":"まだ反映できる数がありません。")+'</p>';
+  }
+  $("#apply").innerHTML=h;
+}
+
+$("#diffs").addEventListener("click",function(e){
+  var b=e.target.closest("button[data-re]"); if(!b) return;
+  var id=b.dataset.re, on=!reOn(id);
+  Tana.edit(function(d){ d.re[id]={on:on, at:Date.now()} });
+  render();
+  Tana.sync().then(render).catch(function(){ toast("送れませんでした。つながったらもう一度押してください") });
+});
+
+function chunk(a,n){ var o=[]; for(var i=0;i<a.length;i+=n) o.push(a.slice(i,i+n)); return o }
+var busy=false;
+$("#apply").addEventListener("click",async function(e){
+  if(!e.target.closest("#go")||busy) return;
+  if(!connected()){ toast("置き場所につないでいないので、反映できません"); return }
+  busy=true; var btn=$("#go"); btn.disabled=true; btn.textContent="最新の数を受け取っています…";
+  var t0=Date.now();   /* これより後に打たれた数は、今回は入れない（次の反映にまわる） */
+  try{
+    await Tana.sync();
+    var cur={}, r=await Sync.itemsGet(null);
+    (r.items||[]).forEach(function(s){ cur[s.id]=s });
+    var pend=pending().filter(function(it){ return (ent(it.id).at||0)<=t0 });
+    if(!pend.length){ toast("反映する数がありません"); busy=false; render(); return }
+    if(!confirm(pend.length+"点の在庫を、数えた数に置きかえます。\n数えていない商品はさわりません。\n\nよろしいですか。")){ busy=false; render(); return }
+    btn.textContent="反映しています…";
+    var rows=[], dq=0, dy=0, skip=0;
+    pend.forEach(function(it){
+      var s=cur[it.id], c=ent(it.id);
+      if(!s||s.deleted){ skip++; return }
+      var now=numOf(s.stock), bk=numOf(c.bk);
+      var v=(now!==null&&bk!==null)?c.n+(now-bk):c.n;
+      v=Math.max(0,Math.round(v));
+      var b=bk!==null?bk:now;
+      if(b!==null){ dq+=c.n-b; if(numOf(s.cost)!==null) dy+=(c.n-b)*s.cost }
+      rows.push({id:s.id, no:String(s.no||""), name:String(s.name||""), cat:String(s.cat||""),
+        price:numOf(s.price), cost:numOf(s.cost), stock:v, alert:numOf(s.alert),
+        vendor:String(s.vendor||""), vno:String(s.vno||""), par:numOf(s.par), lot:numOf(s.lot), deleted:false});
+    });
+    var parts=chunk(rows,200);
+    for(var i=0;i<parts.length;i++) await Sync.itemsPut(parts[i],null);
+    rows.forEach(function(x){ if(byId[x.id]) byId[x.id].stock=x.stock });
+    var val=0; items.forEach(function(it){ var c=ent(it.id); if(c&&it.cost!==null) val+=c.n*it.cost });
+    Tana.edit(function(d){ d.ap={at:t0, by:"店長", n:rows.length, dq:dq, dy:Math.round(dy), val:Math.round(val)} });
+    await Tana.sync();
+    toast(rows.length+"点の在庫を反映しました"+(skip?"（消された商品 "+skip+"点はとばしました）":""));
+  }catch(err){
+    toast("反映できませんでした："+((err&&err.message)||""));
+  }
+  busy=false; render();
+});
+
+var M0=null;
+async function show(m){
+  M=m; $("#mLbl").textContent=Tana.label(m)+"の棚卸し";
+  $("#mNext").disabled=(m>=Tana.ym());
+  Tana.open(m); render();
+  try{ await Tana.sync() }catch(e){ toast("最新を受け取れませんでした") }
+  render();
+}
+$("#mPrev").addEventListener("click",function(){ show(Tana.shiftYm(M,-1)) });
+$("#mNext").addEventListener("click",function(){ if(M<Tana.ym()) show(Tana.shiftYm(M,1)) });
+
+var toastEl=null,tt=null;
+function toast(m){
+  if(!toastEl){ toastEl=document.createElement("div"); toastEl.className="toast"; document.body.appendChild(toastEl) }
+  toastEl.textContent=m; toastEl.hidden=false;
+  clearTimeout(tt); tt=setTimeout(function(){ toastEl.hidden=true },4000);
+}
+setInterval(function(){ if(!document.hidden&&!busy&&M) Tana.sync().then(render).catch(function(){}) },30000);
+
+async function load(){
+  if(!connected()){
+    $("#offMsg").hidden=false;
+    $("#offMsg").textContent="この端末は置き場所につないでいないので、スタッフが数えた数を受け取れません。設定 → 置き場所 でつないでください。";
+    return;
+  }
+  try{ items=await pullItems() }catch(e){ toast("商品を受け取れませんでした"); return }
+  items.sort(byNo);
+  byId={}; items.forEach(function(it){ byId[it.id]=it });
+  /* スタッフの画面と同じ決め方：7日までに開いて、前の月の棚卸しがまだ反映されていなければ前の月 */
+  var m=Tana.ym();
+  if(new Date().getDate()<=7){
+    try{ var d=await Tana.peek(Tana.shiftYm(m,-1)); if(Object.keys(d.c).length&&!d.ap) m=Tana.shiftYm(m,-1) }catch(e){}
+  }
+  show(m);
+}
+load();
+})();
+</script>
+<script>
+if("serviceWorker" in navigator){
+  window.addEventListener("load",function(){ navigator.serviceWorker.register("../sw.js").catch(function(){}) });
+}
+</script>
+</body>
+</html>
