@@ -1,5 +1,5 @@
 /* オフラインでも開けるようにする。直したら番号を1つ上げること。 */
-const CACHE = "store-v172";
+const CACHE = "store-v173";
 const SHELL = ["./","./index.html","./manifest.webmanifest","./icons/icon-192.png","./icons/icon-512.png",
   "./icons/apple-touch-icon.png","./icons/favicon-32.png",
   "./shift/","./shift/index.html","./shift/setup.html",
@@ -9,7 +9,7 @@ const SHELL = ["./","./index.html","./manifest.webmanifest","./icons/icon-192.pn
   "./sum/","./sum/index.html","./analyze/","./analyze/index.html",
   "./cash/","./cash/index.html","./manual/","./manual/index.html","./manual/faq.js","./shared/faqdb.js","./shared/ordercfg.js","./shared/nozoom.js",
   "./order/","./order/index.html",
-  "./stock/","./stock/index.html","./stock/list.html",
+  "./stock/","./stock/index.html","./stock/list.html","./stock/count.html",
   "./visit/","./visit/index.html",
   "./fix/","./fix/index.html",
   "./tag/","./tag/index.html",
