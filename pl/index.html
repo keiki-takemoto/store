@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <script src="../shared/nozoom.js"></script>
 <title>収支表</title>
-<meta name="description" content="売上・人件費・変動費・固定費・FL比率・営業利益を月別と年間で見る画面。">
+<meta name="description" content="売上・人件費・変動費・固定費・PL比率・営業利益を月別と年間で見る画面。">
 <meta name="theme-color" content="#2BA55F">
 <link rel="icon" href="../icons/favicon-32.png" sizes="32x32">
 <link rel="stylesheet" href="../shared/theme.css">
@@ -115,7 +115,7 @@ function ymOf(d){ return d.getFullYear()+"-"+pad(d.getMonth()+1) }
 function lastDay(ym){ var p=ym.split("-"); return new Date(+p[0],+p[1],0).getDate() }
 
 var mode="m", ym=ymOf(new Date()), year=new Date().getFullYear();
-/* FL比率の F に入れる科目。2026-12-05 食材費F・食材費D を「仕入れ商品」にまとめた。古い名前で残っていても同じに数える */
+/* PL比率の P（プロダクト＝商品の仕入れ代金。2026-12-05 FL比率から呼び名を変えた）に入れる科目。2026-12-05 食材費F・食材費D を「仕入れ商品」にまとめた。古い名前で残っていても同じに数える */
 var FOOD=["仕入れ商品","食材費F","食材費D"];
 function catOf(r){ return (r.cat==="食材費F"||r.cat==="食材費D")?"仕入れ商品":r.cat }
 
@@ -208,17 +208,17 @@ function render(d,isYear){
     (anyRate&&!d.sales?'<p class="note">売上の○%の固定費は、売上がつながると出ます。</p>':"")+
     (isYear?'<p class="note">決まった金額の固定費は、年間は「月額 × 記録のあった月の数（'+mult+'か月）」で出しています。売上の○%のものは、月ごとの売上で計算して足しています。</p>':""));
 
-  /* FL比率 ＝（仕入れ商品＋人件費）÷ 売上 */
-  h+='<div class="card"><h3>FL比率（仕入れ商品と人件費が売上の何%か）</h3>';
+  /* PL比率 ＝（P 仕入れ商品＋L 人件費）÷ 売上 */
+  h+='<div class="card"><h3>PL比率（商品の仕入れと人件費が売上の何%か）</h3>';
   if(S){
     var fl=(d.food+d.laborTotal)/S*100, f=d.food/S*100, l=d.laborTotal/S*100;
     var j=fl<=60?["j-ok","良好"]:fl<=70?["j-mid","やや高め"]:["j-ng","要改善"];
     h+='<div><span class="big">'+fl.toFixed(1)+'%</span><span class="judge '+j[0]+'">'+j[1]+'</span></div>'+
-      '<div class="sub"><span>F 仕入れ商品 <b>'+f.toFixed(1)+'%</b>（'+yen(d.food)+'）</span><span>L 人件費 <b>'+l.toFixed(1)+'%</b>（'+yen(d.laborTotal)+'）</span></div>'+
+      '<div class="sub"><span>P 仕入れ商品 <b>'+f.toFixed(1)+'%</b>（'+yen(d.food)+'）</span><span>L 人件費 <b>'+l.toFixed(1)+'%</b>（'+yen(d.laborTotal)+'）</span></div>'+
       '<p class="note">60%以下＝良好、60〜70%＝やや高め、70%超＝要改善。</p>';
   }else{
     h+='<div class="wait">売上がつながると出ます。</div>'+
-      '<div class="sub"><span>F 仕入れ商品 <b>'+yen(d.food)+'</b></span><span>L 人件費 <b>'+yen(d.laborTotal)+'</b></span><span>F＋L <b>'+yen(d.food+d.laborTotal)+'</b></span></div>';
+      '<div class="sub"><span>P 仕入れ商品 <b>'+yen(d.food)+'</b></span><span>L 人件費 <b>'+yen(d.laborTotal)+'</b></span><span>P＋L <b>'+yen(d.food+d.laborTotal)+'</b></span></div>';
   }
   h+='</div>';
 
