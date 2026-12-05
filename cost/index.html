@@ -159,6 +159,26 @@ table.sum tr.tot td{font-weight:700;border-bottom:none}
 .fy-act{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
 .cfgrow{display:flex;gap:10px;flex-wrap:wrap}
 .cfgrow .fld{flex:1;min-width:140px}
+/* 振込用紙（2026-12-05） */
+.tag.vd{background:#F3EEE4;color:#7A5A1E}
+.tag.unpaid{background:var(--warn-bg);color:var(--warn)}
+.tag.paid{background:#E2F3E8;color:#1E7F45}
+.tag.late{background:#C0392B;color:#fff}
+.bl{padding:12px 0;border-bottom:1px solid var(--line)}
+.bl:last-child{border-bottom:none}
+.bl-top{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.bl-name{font-weight:700;font-size:15px;margin-right:2px;word-break:break-word}
+.bl-amt{font-weight:800;font-size:17px;font-family:var(--mono);margin-top:3px}
+.bl-sub{font-size:12.5px;color:var(--ink-3);margin-top:2px}
+.bl-memo{font-size:12px;color:var(--ink-2);word-break:break-word;margin-top:2px}
+.match{font-size:12.5px;border-radius:8px;padding:6px 9px;margin-top:6px;line-height:1.6}
+.match.ok{background:#E2F3E8;color:#1E7F45}
+.match.ng{background:var(--warn-bg);color:var(--warn)}
+.match.no{background:var(--surface-2);color:var(--ink-2)}
+.bl-act{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;align-items:center}
+.bl-act .phmini{margin-top:0}
+.bl.done{opacity:.78}
+#bForm.editing{outline:2px solid #C2761E;outline-offset:6px;border-radius:6px}
 </style>
 </head>
 <body>
@@ -171,7 +191,8 @@ table.sum tr.tot td{font-weight:700;border-bottom:none}
   <button class="tab" data-v="exp" aria-selected="true">変動費</button>
   <button class="tab" data-v="fix" aria-selected="false">固定費</button>
   <button class="tab" data-v="labor" aria-selected="false">人件費</button>
-  <button class="tab" data-v="photo" aria-selected="false">写真の保管</button>
+  <button class="tab" data-v="bill" aria-selected="false">振込用紙</button>
+  <button class="tab" data-v="photo" aria-selected="false">写真</button>
 </div></div></header>
 
 <main>
@@ -179,6 +200,7 @@ table.sum tr.tot td{font-weight:700;border-bottom:none}
 
   <!-- 変動費 -->
   <section class="view" id="v-exp">
+    <div class="alert" id="bAlert" hidden></div>
     <div class="alert" id="phAlert" hidden></div>
     <div class="card">
       <div class="card-h"><h2>経費を入力</h2></div>
@@ -188,7 +210,9 @@ table.sum tr.tot td{font-weight:700;border-bottom:none}
         <div class="fld"><label for="ePay">支払い方法</label><select id="ePay"></select></div>
         <div class="fld"><label for="eAmt">金額（税込）</label>
           <div class="yen"><input type="number" id="eAmt" inputmode="numeric" min="0" placeholder="0"><span>円</span></div></div>
-        <div class="fld"><label for="eMemo">メモ（任意）</label><input type="text" id="eMemo" placeholder="例：業者名・品目など" autocomplete="off"></div>
+        <div class="fld"><label for="eVendor">取引先（任意）</label><input type="text" id="eVendor" list="vendorList" placeholder="例：〇〇商事（納品書の会社）" autocomplete="off">
+          <p class="note" style="margin-top:5px">入れておくと、月末に届く振込用紙と金額を突き合わせられます。</p></div>
+        <div class="fld"><label for="eMemo">メモ（任意）</label><input type="text" id="eMemo" placeholder="例：品目など" autocomplete="off"></div>
         <div class="fld"><span class="lbl">レシートの写真（任意）</span>
           <div class="phbox">
             <label class="phbtn">📷 <span id="ePhLbl">写真を付ける</span><input type="file" id="ePhFile" accept="image/*"></label>
@@ -213,11 +237,60 @@ table.sum tr.tot td{font-weight:700;border-bottom:none}
     </div>
   </section>
 
+  <!-- 振込用紙（2026-12-05）。
+       経費は納品書の日に「発生ベース」で入れてあるので、月末に届く振込用紙は経費には足さない。
+       ここは「いくら・いつまでに払うか」と写真を残し、納品書の合計と突き合わせるための場所。
+       帳簿の kind:"bill"。収支表は exp/fix/labor しか見ないので、二重には数えない。 -->
+  <section class="view" id="v-bill" data-off>
+    <div class="card" id="bUnpaidCard" hidden>
+      <div class="card-h"><h2>まだ払っていない振込</h2></div>
+      <div class="card-b">
+        <div class="band org"><span>未払いの合計</span><b id="bUnpaidTot">¥0</b></div>
+        <div id="bUnpaid"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-h"><h2 id="bFormH">振込用紙を登録</h2></div>
+      <div class="card-b" id="bForm">
+        <div class="fld"><label for="bVendor">取引先</label><input type="text" id="bVendor" list="vendorList" placeholder="例：〇〇商事" autocomplete="off"></div>
+        <div class="cfgrow">
+          <div class="fld"><label for="bYm">何月分の請求か</label><input type="month" id="bYm"></div>
+          <div class="fld"><label for="bDue">支払期限（任意）</label><input type="date" id="bDue"></div>
+        </div>
+        <div class="fld"><label for="bAmt">請求金額（税込）</label>
+          <div class="yen"><input type="number" id="bAmt" inputmode="numeric" min="0" placeholder="0"><span>円</span></div></div>
+        <div id="bMatch"></div>
+        <div class="fld" style="margin-top:12px"><label for="bMemo">メモ（任意）</label><input type="text" id="bMemo" placeholder="例：振込先・請求書番号など" autocomplete="off"></div>
+        <div class="fld"><span class="lbl">振込用紙の写真</span>
+          <div class="phbox">
+            <label class="phbtn">📷 <span id="bPhLbl">写真を付ける</span><input type="file" id="bPhFile" accept="image/*"></label>
+            <img class="phprev" id="bPhPrev" alt="付けた写真" hidden>
+            <button class="btn sm ghost" id="bPhOff" hidden>外す</button>
+          </div>
+        </div>
+        <button class="btn primary wide" id="bSave">登録する</button>
+        <button class="btn ghost wide" id="bCancel" style="margin-top:6px" hidden>直すのをやめる</button>
+        <p class="note">経費は納品書の日にもう入っているので、<b>振込用紙の金額は経費には足しません</b>（収支表にも入りません）。
+          ここは、いくらをいつまでに払うかと、写真を残しておく場所です。<br>
+          変動費で同じ<b>取引先</b>を入れた経費があれば、その月の合計と並べて、合っているかを見せます。</p>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-b">
+        <div class="nav"><button class="btn" data-bm="-1" aria-label="前の月">◀</button><b id="bMonth"></b><button class="btn" data-bm="1" aria-label="次の月">▶</button></div>
+        <div class="band blue"><span>この月分の請求の合計</span><b id="bTotal">¥0</b></div>
+        <div id="bList"></div>
+      </div>
+    </div>
+  </section>
+
   <!-- 固定費 -->
   <!-- レシート写真の保管（2026-12-02） -->
   <section class="view" id="v-photo" data-off>
     <div class="card">
-      <div class="card-h"><h2>レシート写真の保管</h2></div>
+      <div class="card-h"><h2>レシート・振込用紙の写真の保管</h2></div>
       <div class="card-b">
         <div class="band" style="background:#5b7fa6"><span>保存している写真</span><b id="phTotal">—</b></div>
         <div id="phPend"></div>
@@ -287,6 +360,7 @@ table.sum tr.tot td{font-weight:700;border-bottom:none}
   </section>
 </main>
 
+<datalist id="vendorList"></datalist>
 <div class="sheet-bg" id="sheet" hidden>
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sTitle">
     <h3 id="sTitle">固定費を追加</h3>
@@ -372,14 +446,15 @@ function phSendMsg(res){
 async function attachPhoto(r,b64){
   var res=await Photos.add(r.id,r.day,b64);
   var m=phSendMsg(res); if(m) toast(m);
-  renderExp();
+  renderExp(); renderBill();
   return res;
 }
 function viewer(id){
-  var r=Books.rows("exp").filter(function(x){ return x.id===id })[0];
+  var r=rowById(id);
+  var cap=!r?"":r.kind==="bill"?(r.vendor+"　"+ymLabel(r.ym)+"分　"+yen(r.amount)):(dayLabel(r.day)+"　"+r.cat+"　"+yen(r.amount));
   var w=document.createElement("div"); w.className="viewer";
-  w.innerHTML='<div class="vt">'+(r?esc(dayLabel(r.day)+"　"+r.cat+"　"+yen(r.amount)):"")+'</div>'+
-    '<div class="vt" data-msg>読み込んでいます…</div><img alt="レシートの写真" hidden>'+
+  w.innerHTML='<div class="vt">'+esc(cap)+'</div>'+
+    '<div class="vt" data-msg>読み込んでいます…</div><img alt="写真" hidden>'+
     '<button class="btn" data-close>閉じる</button>';
   w.addEventListener("click",function(e){ if(e.target===w||e.target.closest("[data-close]")) w.remove() });
   document.body.appendChild(w);
@@ -389,13 +464,15 @@ function viewer(id){
     w.querySelector("[data-msg]").remove();
   }).catch(function(e){ w.querySelector("[data-msg]").textContent="見られませんでした："+((e&&e.message)||"") });
 }
-$("#eList").addEventListener("click",function(e){
+function rowById(id){ return Books.rows().filter(function(x){ return x.id===id })[0] }
+["#eList","#bList","#bUnpaid"].forEach(function(sel){
+$(sel).addEventListener("click",function(e){
   var b=e.target.closest("[data-ph]"); if(b) viewer(b.dataset.ph);
 });
-$("#eList").addEventListener("change",async function(e){
+$(sel).addEventListener("change",async function(e){
   var inp=e.target.closest("[data-addph]"); if(!inp) return;
   var f=inp.files&&inp.files[0]; if(!f) return;
-  var r=Books.rows("exp").filter(function(x){ return x.id===inp.dataset.addph })[0]; if(!r) return;
+  var r=rowById(inp.dataset.addph); if(!r) return;
   try{
     var b64=await Photos.shrink(f);
     var c={}; Object.keys(r).forEach(function(k){ if(k!=="d") c[k]=r[k] }); c.photo=1;
@@ -403,6 +480,7 @@ $("#eList").addEventListener("change",async function(e){
     var res=await attachPhoto(saved,b64);
     if(res.sent) toast("✅ 写真を付けました");
   }catch(err){ toast((err&&err.message)||"写真を読めませんでした") }
+});
 });
 
 /* 保存期間。決算の月と年数は、ほかの端末とも同じにする（meta の photocfg） */
@@ -455,7 +533,7 @@ function renderPhoto(){
       '<div class="fy-keep">'+(g.old?"保存期間を過ぎました（"+slash(g.until)+" まで）":slash(g.until)+" まで保存")+'</div>'+
       '<div class="fy-act"><button class="btn sm" data-zip="'+g.key+'">まとめて保存（ZIP）</button>'+
       (g.old?'<button class="btn sm danger" data-phdel="'+g.key+'">この年度の写真を消す</button>':"")+'</div></div>';
-  }).join(""):'<div class="empty">まだ写真はありません。変動費で経費を入れるときに「📷 写真を付ける」から付けられます。</div>';
+  }).join(""):'<div class="empty">まだ写真はありません。変動費や振込用紙を入れるときに「📷 写真を付ける」から付けられます。</div>';
 }
 function loadPhotoStats(){
   if(!Books.syncOn()) { renderPhoto(); return Promise.resolve() }
@@ -483,7 +561,8 @@ $("#phFy").addEventListener("change",savePhotoCfg);
 $("#phKeep").addEventListener("change",savePhotoCfg);
 var zipDone={};
 function fileName(id,day){
-  var r=Books.rows("exp").filter(function(x){ return x.id===id })[0];
+  var r=rowById(id);
+  if(r&&r.kind==="bill") return "振込用紙_"+(r.ym||day)+"分_"+String(r.vendor||"").slice(0,20)+"_"+(Number(r.amount)||0)+"円_"+id;
   return day+(r?"_"+(r.cat||"")+"_"+(Number(r.amount)||0)+"円"+(r.memo?"_"+String(r.memo).slice(0,20):""):"")+"_"+id;
 }
 $("#v-photo").addEventListener("click",async function(e){
@@ -533,7 +612,8 @@ function renderExp(){
     var d=parseDay(r.day);
     return '<div class="it"><div class="it-main">'+
       '<div class="it-top">'+(d?(d.getMonth()+1)+"/"+d.getDate():"")+
-        ' <span class="tag cat">'+esc(r.cat)+'</span>'+(r.pay?'<span class="tag">'+esc(r.pay)+'</span>':"")+'</div>'+
+        ' <span class="tag cat">'+esc(r.cat)+'</span>'+(r.pay?'<span class="tag">'+esc(r.pay)+'</span>':"")+
+        (r.vendor?'<span class="tag vd">'+esc(r.vendor)+'</span>':"")+'</div>'+
       '<div class="it-amt">'+yen(r.amount)+'</div>'+
       (r.memo?'<div class="it-memo">'+esc(r.memo)+'</div>':"")+
       phTag(r)+
@@ -545,6 +625,7 @@ $("#eAdd").addEventListener("click",function(){
   if(!parseDay(day)){ toast("日付を入れてください"); return }
   if(isNaN(amt)||amt<=0){ toast("金額を入力してください"); return }
   var row={kind:"exp",day:day,cat:$("#eCat").value,pay:$("#ePay").value,amount:amt,memo:$("#eMemo").value.trim()};
+  var vd=$("#eVendor").value.trim(); if(vd) row.vendor=vd;
   var ph=ePh; if(ph) row.photo=1;
   var r=Books.put(row);
   if(!r){ toast("保存できませんでした"); return }
@@ -565,6 +646,173 @@ document.querySelector("#v-exp .nav").addEventListener("click",function(e){
   var p=ym.split("-"); ym=ymOf(new Date(+p[0],+p[1]-1+(+b.dataset.mv),1)); renderExp();
 });
 $("#eNow").addEventListener("click",function(){ ym=ymOf(new Date()); renderExp() });
+
+/* ---------- 振込用紙（2026-12-05） ----------
+   1件 {id, kind:"bill", day:対象月の末日, ym:"2026-11", vendor, amount, due:"2026-12-25"|"",
+        paid:"2026-12-20"|"", memo, photo:1}
+   経費には足さない（納品書の日に入れてあるから）。収支表も kind:"bill" は見ない。 */
+var bym=ymOf(new Date()), bEditing=null, bPh=null;
+function defaultBillYm(){   /* 月末近く（20日〜）なら今月分、月のはじめなら先月分 */
+  var d=new Date(); if(d.getDate()>=20) return ymOf(d);
+  return ymOf(new Date(d.getFullYear(),d.getMonth()-1,1));
+}
+$("#bYm").value=defaultBillYm();
+/* 取引先の名前をそろえて比べる（空白・株式会社・(株) を外す） */
+function vkey(s){ return String(s||"").replace(/[\s　]/g,"").replace(/株式会社|有限会社|合同会社|\(株\)|（株）|㈱|\(有\)|（有）|㈲/g,"").toLowerCase() }
+function vendorNames(){
+  var seen={}, out=[];
+  Books.rows().forEach(function(r){
+    var v=(r.kind==="bill"||r.kind==="exp")?String(r.vendor||"").trim():"";
+    if(v&&!seen[vkey(v)]){ seen[vkey(v)]=1; out.push(v) }
+  });
+  return out.sort(function(a,b){ return a.localeCompare(b,"ja") });
+}
+function renderVendorList(){ $("#vendorList").innerHTML=vendorNames().map(function(v){ return '<option value="'+esc(v)+'">' }).join("") }
+/* その取引先のその月の経費（納品書）。取引先が空の経費は、メモに名前が入っていれば拾う */
+function expOf(vendor,ym){
+  var k=vkey(vendor); if(!k||!ym) return [];
+  return Books.inPeriod("exp",ym).filter(function(r){
+    if(r.vendor) return vkey(r.vendor)===k;
+    return vkey(r.memo).indexOf(k)>=0;
+  });
+}
+function matchHTML(vendor,ym,amount){
+  if(!vendor||!ym) return "";
+  var list=expOf(vendor,ym), sum=0; list.forEach(function(r){ sum+=Number(r.amount)||0 });
+  if(!list.length) return '<div class="match no">'+esc(ymLabel(ym))+'の変動費に「'+esc(vendor)+'」の経費は見つかりませんでした。'+
+    '<br>納品書の入れ忘れか、取引先を入れずに登録したものかもしれません。</div>';
+  var a=Number(amount)||0, df=a-sum;
+  var head='納品書（変動費）'+list.length+'件の合計 <b>'+yen(sum)+'</b>';
+  if(!a) return '<div class="match no">'+head+'</div>';
+  if(df===0) return '<div class="match ok">✅ '+head+' と、請求金額が合っています。</div>';
+  return '<div class="match ng">'+head+'<br>請求金額との差 <b>'+(df>0?"＋":"－")+yen(Math.abs(df))+'</b>（'+
+    (df>0?"請求のほうが多い：納品書の入れ忘れ・送料・前月の残りなど":"請求のほうが少ない：値引き・返品・入れ間違いなど")+'）</div>';
+}
+function lastOf(ym){ var p=ym.split("-"); return ym+"-"+pad(lastDay(+p[0],+p[1])) }
+function md(s){ var d=parseDay(s); return d?(d.getMonth()+1)+"/"+d.getDate():"" }
+function dueState(r){
+  if(r.paid) return {cls:"paid",txt:"支払い済み "+md(r.paid)};
+  if(!r.due) return {cls:"unpaid",txt:"未払い"};
+  if(r.due<today) return {cls:"late",txt:"期限すぎ "+md(r.due)};
+  var d0=parseDay(today), d1=parseDay(r.due), n=Math.round((d1-d0)/86400000);
+  return {cls:"unpaid",txt:"未払い・"+md(r.due)+"まで"+(n<=3?"（あと"+n+"日）":"")};
+}
+function billHTML(r,showYm){
+  var st=dueState(r);
+  return '<div class="bl'+(r.paid?" done":"")+'"><div class="bl-top"><span class="bl-name">'+esc(r.vendor)+'</span>'+
+    '<span class="tag '+st.cls+'">'+esc(st.txt)+'</span>'+(showYm?'<span class="tag">'+esc(ymLabel(r.ym))+'分</span>':"")+'</div>'+
+    '<div class="bl-amt">'+yen(r.amount)+'</div>'+
+    (r.memo?'<div class="bl-memo">'+esc(r.memo)+'</div>':"")+
+    matchHTML(r.vendor,r.ym,r.amount)+
+    '<div class="bl-act">'+phTag(r)+
+      '<button class="btn sm'+(r.paid?" ghost":" primary")+'" data-bpaid="'+esc(r.id)+'">'+(r.paid?"未払いにもどす":"💴 支払った")+'</button>'+
+      '<button class="btn sm ghost" data-bedit="'+esc(r.id)+'">直す</button>'+
+      '<button class="del" data-bdel="'+esc(r.id)+'" aria-label="消す" style="margin-left:auto">🗑</button></div></div>';
+}
+function unpaidBills(){
+  return Books.rows("bill").filter(function(r){ return !r.paid })
+    .sort(function(a,b){ return (a.due||"9999").localeCompare(b.due||"9999")||(a.ym||"").localeCompare(b.ym||"") });
+}
+function renderBillAlert(){
+  var soon=unpaidBills().filter(function(r){ var st=dueState(r); return r.due&&(st.cls==="late"||/あと\d日/.test(st.txt)) });
+  var el=$("#bAlert");
+  if(!soon.length){ el.hidden=true; return }
+  el.hidden=false;
+  el.innerHTML='💴 <b>支払期限が近い振込があります</b>（'+soon.slice(0,3).map(function(r){ var st=dueState(r); return esc(r.vendor)+" "+yen(r.amount)+" "+(st.cls==="late"?"期限すぎ":md(r.due)+"まで") }).join("、")+
+    (soon.length>3?" ほか"+(soon.length-3)+"件":"")+'）<br>押すと「振込用紙」を開きます。';
+}
+$("#bAlert").addEventListener("click",function(){ show("bill"); window.scrollTo({top:0}) });
+function renderBill(){
+  renderVendorList(); renderBillAlert();
+  var un=unpaidBills(), ut=0; un.forEach(function(r){ ut+=Number(r.amount)||0 });
+  $("#bUnpaidCard").hidden=!un.length;
+  $("#bUnpaidTot").textContent=yen(ut);
+  $("#bUnpaid").innerHTML=un.map(function(r){ return billHTML(r,true) }).join("");
+  $("#bMonth").textContent=ymLabel(bym)+"分";
+  var list=Books.rows("bill").filter(function(r){ return r.ym===bym })
+    .sort(function(a,b){ return String(a.vendor).localeCompare(String(b.vendor),"ja") });
+  var tot=0; list.forEach(function(r){ tot+=Number(r.amount)||0 });
+  $("#bTotal").textContent=yen(tot);
+  $("#bList").innerHTML=list.length?list.map(function(r){ return billHTML(r,false) }).join(""):'<div class="empty">この月分の振込用紙はありません</div>';
+  liveMatch();
+}
+function liveMatch(){ $("#bMatch").innerHTML=matchHTML($("#bVendor").value.trim(),$("#bYm").value,$("#bAmt").value) }
+["#bVendor","#bYm","#bAmt"].forEach(function(s){ $(s).addEventListener("input",liveMatch); $(s).addEventListener("change",liveMatch) });
+function bPhSet(b64){
+  bPh=b64||null;
+  $("#bPhPrev").hidden=!bPh; $("#bPhOff").hidden=!bPh;
+  if(bPh) $("#bPhPrev").src="data:image/jpeg;base64,"+bPh; else $("#bPhPrev").removeAttribute("src");
+  $("#bPhLbl").textContent=bPh?"撮り直す":(bEditing&&bEditing.photo?"写真を差しかえる":"写真を付ける");
+}
+$("#bPhFile").addEventListener("change",async function(){
+  var f=this.files&&this.files[0]; this.value=""; if(!f) return;
+  $("#bPhLbl").textContent="縮めています…";
+  try{ bPhSet(await Photos.shrink(f)) }
+  catch(e){ bPhSet(bPh); toast((e&&e.message)||"写真を読めませんでした") }
+});
+$("#bPhOff").addEventListener("click",function(){ bPhSet(null) });
+function bClear(){
+  bEditing=null;
+  $("#bVendor").value=""; $("#bAmt").value=""; $("#bDue").value=""; $("#bMemo").value="";
+  $("#bYm").value=defaultBillYm(); bPhSet(null);
+  $("#bFormH").textContent="振込用紙を登録"; $("#bSave").textContent="登録する";
+  $("#bCancel").hidden=true; $("#bForm").classList.remove("editing"); liveMatch();
+}
+$("#bCancel").addEventListener("click",bClear);
+$("#bSave").addEventListener("click",function(){
+  var vendor=$("#bVendor").value.trim(), y=$("#bYm").value, amt=parseInt($("#bAmt").value,10), due=$("#bDue").value;
+  if(!vendor){ toast("取引先を入れてください"); return }
+  if(!/^\d{4}-\d{2}$/.test(y)){ toast("何月分かを入れてください"); return }
+  if(isNaN(amt)||amt<=0){ toast("請求金額を入れてください"); return }
+  if(due&&!parseDay(due)) due="";
+  var row={kind:"bill",day:lastOf(y),ym:y,vendor:vendor,amount:amt,due:due,
+    paid:bEditing?(bEditing.paid||""):"",memo:$("#bMemo").value.trim()};
+  if(bEditing){ row.id=bEditing.id; if(bEditing.photo) row.photo=1 }
+  var ph=bPh; if(ph) row.photo=1;
+  var r=Books.put(row);
+  if(!r){ toast("保存できませんでした"); return }
+  var was=!!bEditing; bClear(); bym=y; renderBill();
+  toast(was?"✅ 直しました":"✅ 登録しました");
+  if(ph) attachPhoto(r,ph).then(function(res){ if(res.sent) toast("✅ 写真といっしょに保存しました") });
+});
+function onBillAct(e){
+  var p=e.target.closest("[data-bpaid]");
+  if(p){
+    var r=rowById(p.dataset.bpaid); if(!r) return;
+    var c={}; Object.keys(r).forEach(function(k){ if(k!=="d") c[k]=r[k] });
+    if(r.paid){ if(!confirm("「支払い済み」を外して、未払いにもどしますか？")) return; c.paid="" }
+    else{
+      var d=prompt("払った日（例 "+today+"）",today); if(d==null) return;
+      d=String(d).trim().replace(/\//g,"-"); if(!parseDay(d)){ toast("日付の形が読めませんでした（例 "+today+"）"); return }
+      c.paid=d;
+    }
+    Books.put(c); toast(c.paid?"💴 支払い済みにしました":"未払いにもどしました"); return;
+  }
+  var ed=e.target.closest("[data-bedit]");
+  if(ed){
+    var r2=rowById(ed.dataset.bedit); if(!r2) return;
+    bEditing=r2;
+    $("#bVendor").value=r2.vendor||""; $("#bYm").value=r2.ym||""; $("#bAmt").value=r2.amount||"";
+    $("#bDue").value=r2.due||""; $("#bMemo").value=r2.memo||""; bPhSet(null);
+    $("#bFormH").textContent="振込用紙を直す"; $("#bSave").textContent="直して保存";
+    $("#bCancel").hidden=false; $("#bForm").classList.add("editing"); liveMatch();
+    $("#bFormH").scrollIntoView({behavior:"smooth",block:"start"}); return;
+  }
+  var dl=e.target.closest("[data-bdel]");
+  if(dl){
+    var r3=rowById(dl.dataset.bdel); if(!r3) return;
+    if(!confirm(r3.vendor+" "+ymLabel(r3.ym)+"分 "+yen(r3.amount)+" を消しますか？"+(r3.photo?"\n付けた写真も消えます。":"")+"\n（変動費に入れた経費は消えません）")) return;
+    if(r3.photo) Photos.remove(r3.id);
+    if(bEditing&&bEditing.id===r3.id) bClear();
+    Books.remove(r3.id);
+  }
+}
+$("#bList").addEventListener("click",onBillAct);
+$("#bUnpaid").addEventListener("click",onBillAct);
+document.querySelector("#v-bill .nav").addEventListener("click",function(e){
+  var b=e.target.closest("[data-bm]"); if(!b) return;
+  var p=bym.split("-"); bym=ymOf(new Date(+p[0],+p[1]-1+(+b.dataset.bm),1)); renderBill();
+});
 
 /* ---------- 固定費 ---------- */
 var editing=null;
@@ -792,7 +1040,7 @@ function renderSync(){
   $("#syncNow").hidden=false; $("#syncState").textContent=s.text;
 }
 function renderAll(){
-  renderSync(); renderExp(); renderFix();
+  renderSync(); renderExp(); renderFix(); renderBill();
   /* 人件費を入力している最中は、打っている欄が消えないよう一覧は描き直さない */
   var a=document.activeElement;
   if(!(a&&$("#lList").contains(a))) renderLaborList();
@@ -802,7 +1050,7 @@ Books.onChange(function(){ if(selfEdit){ renderSync(); return } renderAll() });
 Books.onError=function(m){ toast("合わせられませんでした："+m) };
 $("#syncNow").addEventListener("click",function(){ Books.syncNow(false) });
 
-var VIEWS=["exp","fix","labor","photo"];
+var VIEWS=["exp","fix","labor","bill","photo"];
 function show(v){
   if(VIEWS.indexOf(v)<0) v="exp";
   VIEWS.forEach(function(x){ $("#v-"+x).toggleAttribute("data-off",x!==v) });
@@ -831,7 +1079,8 @@ document.addEventListener("visibilitychange",function(){
   Books.reload();
   if(Books.syncOn()) Books.syncNow(true);
   loadFixBase(true);
-  Photos.flush().then(function(n){ if(n) renderExp() },function(){});
+  Photos.flush().then(function(n){ if(n){ renderExp(); renderBill() } },function(){});
+  renderBill();
 });
 renderAll();
 if(Books.syncOn()) Books.syncNow(true);
