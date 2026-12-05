@@ -5,15 +5,14 @@
    つなぎ先は シフト管理 → ③設定 で入れたもの（shiftadmin.v1 の sync）を借りる。
 
    1件の形（kind で見分ける）
-     exp   … 変動費  {id, kind:"exp",   day:"2026-10-15", cat, pay, amount, memo, vendor（取引先・任意）}
+     exp   … 変動費  {id, kind:"exp",   day:"2026-10-15", cat, pay, amount, memo}
      fix   … 固定費  {id, kind:"fix",   day:"",           name, amount, pay, memo}
            売上の割合で払うもの（家賃の歩合など。2026-12-03）は
            {…, mode:"rate", rate:10（%）, exc:1（歴博委託商品の売上は除く）}。amount は使わない
      labor … 人件費  {id, kind:"labor", day:"2026-10-15", sid, name, start:"17:00", end:"22:30", wage, fare}
            wage は入力した時点の時給。あとで名簿の時給を変えても過去の月は変わらない。
            auto:1 はシフトから自動で入れたもの（shared/laborauto.js）。
-     bill  … 振込用紙 {id, kind:"bill", day:対象月の末日, ym, vendor, amount, due, paid, memo, photo}
-           経費は納品書の日に入れてあるので、これは収支表には足さない（2026-12-05）
+     slip  … 納品書の控え {id, kind:"slip", day, name, photo:1}。名前と写真だけ。経費にも収支表にも入らない（2026-12-05）
      laborauto … その日のシフトを人件費に入れ終えた印 {id:"lauto_日付", kind:"laborauto", day} */
 (function (root) {
   "use strict";
