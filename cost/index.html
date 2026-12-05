@@ -403,8 +403,8 @@ var WD="日月火水木金土";
 function dayLabel(s){ var d=parseDay(s); return (d.getMonth()+1)+"月"+d.getDate()+"日（"+WD[d.getDay()]+"）" }
 function hm(min){ var h=Math.floor(min/60), m=min%60; return h+"時間"+(m?m+"分":"") }
 
-/* みつ澤アプリと同じ、飲食店用の15科目 */
-var CATS=["食材費F","食材費D","消耗品費","衛生費","水道光熱費","通信費","旅費交通費","広告宣伝費",
+/* みつ澤アプリの飲食店用の科目から。2026-12-05 食材費F・食材費D を「仕入れ商品」1つにまとめた（竹本さんの指示） */
+var CATS=["仕入れ商品","消耗品費","衛生費","水道光熱費","通信費","旅費交通費","広告宣伝費",
   "修繕費","接待交際費","会議費","支払い手数料","租税公課","研修費","雑費"];
 var PAYS=["Card払い","PayPay","現金","その他"];
 function opts(list){ return list.map(function(x){ return '<option>'+esc(x)+'</option>' }).join("") }
@@ -598,6 +598,17 @@ $("#v-photo").addEventListener("click",async function(e){
 });
 
 /* ---------- 変動費 ---------- */
+/* 前の科目名（食材費F・食材費D）で入っている経費を「仕入れ商品」に書きかえる。
+   ほかの端末から古い名前で届いても、合わせたあとにまたここで直る */
+var OLDCAT={"食材費F":1,"食材費D":1};
+function migrateCats(){
+  var old=Books.rows("exp").filter(function(r){ return OLDCAT[r.cat] });
+  old.forEach(function(r){
+    var c={}; Object.keys(r).forEach(function(k){ if(k!=="d") c[k]=r[k] }); c.cat="仕入れ商品";
+    Books.put(c);
+  });
+  return old.length;
+}
 function renderExp(){
   $("#eMonth").textContent=ymLabel(ym);
   $("#eNow").hidden=(ym===ymOf(new Date()));
@@ -1046,7 +1057,12 @@ function renderAll(){
   if(!(a&&$("#lList").contains(a))) renderLaborList();
   renderLaborSum(); renderWages();
 }
-Books.onChange(function(){ if(selfEdit){ renderSync(); return } renderAll() });
+var migrating=false;
+Books.onChange(function(){
+  if(selfEdit){ renderSync(); return }
+  if(!migrating&&!Books.busy()){ migrating=true; try{ migrateCats() }finally{ migrating=false } }
+  renderAll();
+});
 Books.onError=function(m){ toast("合わせられませんでした："+m) };
 $("#syncNow").addEventListener("click",function(){ Books.syncNow(false) });
 
@@ -1082,6 +1098,7 @@ document.addEventListener("visibilitychange",function(){
   Photos.flush().then(function(n){ if(n){ renderExp(); renderBill() } },function(){});
   renderBill();
 });
+migrating=true; migrateCats(); migrating=false;
 renderAll();
 if(Books.syncOn()) Books.syncNow(true);
 /* 写真：保存期間を読み、送り残しを送り、期限切れがあれば知らせる */

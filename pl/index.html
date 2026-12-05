@@ -115,7 +115,9 @@ function ymOf(d){ return d.getFullYear()+"-"+pad(d.getMonth()+1) }
 function lastDay(ym){ var p=ym.split("-"); return new Date(+p[0],+p[1],0).getDate() }
 
 var mode="m", ym=ymOf(new Date()), year=new Date().getFullYear();
-var FOOD=["食材費F","食材費D"];   /* FL比率の F（食材費）に入れる科目 */
+/* FL比率の F に入れる科目。2026-12-05 食材費F・食材費D を「仕入れ商品」にまとめた。古い名前で残っていても同じに数える */
+var FOOD=["仕入れ商品","食材費F","食材費D"];
+function catOf(r){ return (r.cat==="食材費F"||r.cat==="食材費D")?"仕入れ商品":r.cat }
 
 /* ---- 期間の数字をまとめる ---- */
 /* period は "2026-10"（月）か "2026"（年）。売上は Sales.get からだけ受け取る */
@@ -127,7 +129,7 @@ function collect(period){
     var exp=Books.inPeriod("exp",period), labor=Books.inPeriod("labor",period), fix=Books.rows("fix");
     var d={sales:sales&&sales.connected?sales:null, byCat:{}, byStaff:{}, staffOrder:[], months:{}};
     d.expTotal=0; d.food=0;
-    exp.forEach(function(r){ var a=Number(r.amount)||0; d.expTotal+=a; d.byCat[r.cat]=(d.byCat[r.cat]||0)+a;
+    exp.forEach(function(r){ var a=Number(r.amount)||0; d.expTotal+=a; d.byCat[catOf(r)]=(d.byCat[catOf(r)]||0)+a;
       if(FOOD.indexOf(r.cat)>=0) d.food+=a; mon(d,r.day).exp+=a });
     d.laborTotal=0;
     labor.forEach(function(r){
@@ -206,17 +208,17 @@ function render(d,isYear){
     (anyRate&&!d.sales?'<p class="note">売上の○%の固定費は、売上がつながると出ます。</p>':"")+
     (isYear?'<p class="note">決まった金額の固定費は、年間は「月額 × 記録のあった月の数（'+mult+'か月）」で出しています。売上の○%のものは、月ごとの売上で計算して足しています。</p>':""));
 
-  /* FL比率 ＝（食材費F＋食材費D＋人件費）÷ 売上 */
-  h+='<div class="card"><h3>FL比率（食材費と人件費が売上の何%か）</h3>';
+  /* FL比率 ＝（仕入れ商品＋人件費）÷ 売上 */
+  h+='<div class="card"><h3>FL比率（仕入れ商品と人件費が売上の何%か）</h3>';
   if(S){
     var fl=(d.food+d.laborTotal)/S*100, f=d.food/S*100, l=d.laborTotal/S*100;
     var j=fl<=60?["j-ok","良好"]:fl<=70?["j-mid","やや高め"]:["j-ng","要改善"];
     h+='<div><span class="big">'+fl.toFixed(1)+'%</span><span class="judge '+j[0]+'">'+j[1]+'</span></div>'+
-      '<div class="sub"><span>F 食材費 <b>'+f.toFixed(1)+'%</b>（'+yen(d.food)+'）</span><span>L 人件費 <b>'+l.toFixed(1)+'%</b>（'+yen(d.laborTotal)+'）</span></div>'+
+      '<div class="sub"><span>F 仕入れ商品 <b>'+f.toFixed(1)+'%</b>（'+yen(d.food)+'）</span><span>L 人件費 <b>'+l.toFixed(1)+'%</b>（'+yen(d.laborTotal)+'）</span></div>'+
       '<p class="note">60%以下＝良好、60〜70%＝やや高め、70%超＝要改善。</p>';
   }else{
     h+='<div class="wait">売上がつながると出ます。</div>'+
-      '<div class="sub"><span>F 食材費 <b>'+yen(d.food)+'</b></span><span>L 人件費 <b>'+yen(d.laborTotal)+'</b></span><span>F＋L <b>'+yen(d.food+d.laborTotal)+'</b></span></div>';
+      '<div class="sub"><span>F 仕入れ商品 <b>'+yen(d.food)+'</b></span><span>L 人件費 <b>'+yen(d.laborTotal)+'</b></span><span>F＋L <b>'+yen(d.food+d.laborTotal)+'</b></span></div>';
   }
   h+='</div>';
 
