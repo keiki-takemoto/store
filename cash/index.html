@@ -82,6 +82,9 @@ body[data-view="staff"] .top{display:none}
 /* スペア（10万円）を数えるときは、前日の現金売上は関係ないので目安だけ出す */
 .prev.sp .hd,.prev.sp .amt,.prev.sp .sub{display:none}
 .prev.sp .tgt{margin-top:0;padding-top:0;border-top:none}
+/* 売上金（2026-12-06）：上の数字が「あるはずの売上金」になるので、下の行は出さない */
+.prev.ur{background:var(--am-bg)}
+.prev.ur .tgt{display:none}
 /* レジ金とスペアの切り替え */
 .mseg{display:flex;gap:8px;margin-bottom:12px}
 .mseg button{flex:1;border:1px solid var(--line-2);background:var(--surface);border-radius:12px;
@@ -211,7 +214,7 @@ body[data-pad="1"] main{padding-bottom:calc(var(--footh,96px) + var(--padh,330px
       押すとチェックが付きます。もう一度押すと外れます。<br>
       <b>「レジ金を計算する」は、押すと数える画面になります。</b>
       保存するとチェックが付きます。<br>
-      チェックは日ごと・この端末だけ。<b>1週間より古いものは自動で消えます。</b>
+      チェックと数えた金額は、店長の画面にも届きます。この iPad の中の記録は1週間で消えます。
     </p>
   </div>
 
@@ -223,6 +226,7 @@ body[data-pad="1"] main{padding-bottom:calc(var(--footh,96px) + var(--padh,330px
     <div class="mseg" id="mseg">
       <button type="button" data-m="reg" aria-pressed="true">レジ金（5万円）</button>
       <button type="button" data-m="spare" aria-pressed="false">スペア（10万円）</button>
+      <button type="button" data-m="uri" aria-pressed="false">売上金</button>
     </div>
     <!-- 前の日に現金で受け取った金額。レジ金が合っているか見るときの手がかり。
          レジ金は常に5万円で合わせる決め（竹本さんの指示・2026-11-26）。 -->
@@ -230,7 +234,7 @@ body[data-pad="1"] main{padding-bottom:calc(var(--footh,96px) + var(--padh,330px
       <div class="hd">前日の現金売上</div>
       <div class="amt" id="prevAmt">—</div>
       <div class="sub" id="prevSub">読み込んでいます…</div>
-      <div class="tgt"><span><span id="tgtNm">レジ金</span>は</span><b id="tgtAmt">¥50,000</b><span>で合わせます</span></div>
+      <div class="tgt"><span><span id="tgtNm">レジ金</span>は</span><b id="tgtAmt">¥50,000</b><span id="tgtTail">で合わせます</span></div>
     </div>
 
     <div class="cwrap">
@@ -264,12 +268,13 @@ body[data-pad="1"] main{padding-bottom:calc(var(--footh,96px) + var(--padh,330px
     </div>
 
     <p class="note">
-      <b>いちばん上の「レジ金」「スペア」で、数えるものを切り替えます。</b>スペアの10万円も同じように数えて保存できます。<br>
+      <b>いちばん上の「レジ金」「スペア」「売上金」で、数えるものを切り替えます。</b><br>
+      <b>売上金</b>は、レジ金を5万円に合わせて多い分を売上金に移してから数えます。あるはずの金額は、店長が前に回収したあとの現金売上から自動で出します。<br>
       <b>段を押してから、テンキーで枚数を打ってください。</b>「次の段へ」で下の段に移ります。<br>
       枚数は空のままで構いません。<br>
       <b>「保存する」を押すと、日課の画面にもどります。</b>レジ金を保存したときは、朝の日課にチェックも付きます。<br>
       <b>記録は1週間だけ残ります。</b>それより古いものは、この画面を開いたときに自動で消えます。<br>
-      記録はこの端末の中だけにあります。ほかの端末とは合わせていません。
+      保存した記録は、店長の画面（売上金）にも届きます。
     </p>
   </div>
 
@@ -294,6 +299,7 @@ body[data-pad="1"] main{padding-bottom:calc(var(--footh,96px) + var(--padh,330px
 
 <script src="../shared/sync.js"></script>
 <script src="../shared/sales.js"></script>
+<script src="../shared/asa.js"></script>
 <script>
 (function(){
 "use strict";
@@ -349,7 +355,9 @@ sweep();
 var TASKS=[
   {k:"light", nm:"電気をつける",       ds:"商品棚のスイッチも忘れずに！", warn:1},
   {k:"music", nm:"音楽をかける",       ds:""},
-  {k:"cash",  nm:"レジ金を計算する",   ds:"", go:"count"}
+  {k:"cash",  nm:"レジ金を計算する",   ds:"", go:"count"},
+  /* 2026-12-06 竹本さんが売上金を回収するため、お店にある売上金をスタッフが毎朝確かめる */
+  {k:"uri",   nm:"売上金を数える",     ds:"レジ金を5万円に合わせて、多い分を売上金に移してから", go:"count", mode:"uri"}
 ];
 function ymdNow(){ var d=new Date(); return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate()) }
 function hhmm(){ var d=new Date(); return pad(d.getHours())+":"+pad(d.getMinutes()) }
@@ -384,7 +392,7 @@ function renderStaffOpts(){
 $("#staffOpts").addEventListener("click",function(e){
   var b=e.target.closest("[data-s]"); if(!b) return;
   who=b.dataset.s;
-  var t=today(); t.staff=who; save();
+  var t=today(); t.staff=who; t.sAt=Date.now(); save(); pushToday();
   show("list");
 });
 $("#whoCh").addEventListener("click",function(){ show("staff") });
@@ -412,9 +420,10 @@ $("#tasks").addEventListener("click",function(e){
   var k=b.dataset.k, x=TASKS.filter(function(y){ return y.k===k })[0], t=today();
   /* 「レジ金を計算する」は、押したら数える画面へ。チェックは保存したときに付く。
      まちがって付けたときに外せるよう、もう一度押せば外れるのは3つとも同じ。 */
-  if(x&&x.go&&!t.done[k]){ setMode("reg"); show(x.go); return }
+  if(x&&x.go&&!t.done[k]){ setMode(x.mode||"reg"); show(x.go); return }
   if(t.done[k]) delete t.done[k]; else t.done[k]=hhmm();
-  save(); renderTasks();
+  (t.dat=t.dat||{})[k]=Date.now();
+  save(); renderTasks(); pushToday();
 });
 $("#backList").addEventListener("click",function(){ show("list") });
 
@@ -445,10 +454,11 @@ function show(v){
    打っている枚数は別々に覚えておくので、途中で切り替えても消えない。 */
 var MODES={
   reg:  {nm:"レジ金", target:50000,  lbl:"5万円"},
-  spare:{nm:"スペア", target:100000, lbl:"10万円"}
+  spare:{nm:"スペア", target:100000, lbl:"10万円"},
+  uri:  {nm:"売上金", target:null,   lbl:"あるはずの金額"}   /* target は loadPrev で入れる */
 };
 var mode="reg";
-var cnts={reg:{},spare:{}};
+var cnts={reg:{},spare:{},uri:{}};
 var cnt=cnts.reg;                              /* {"10000":3, …} いま打っている枚数 */
 function setMode(m){
   if(!MODES[m]) m="reg";
@@ -458,15 +468,17 @@ function setMode(m){
     b.setAttribute("aria-pressed",String(b.dataset.m===m));
   });
   $("#prev").classList.toggle("sp",m==="spare");
+  $("#prev").classList.toggle("ur",m==="uri");
   $("#tgtNm").textContent=M.nm;
-  $("#tgtAmt").textContent=yen(M.target);
+  $("#tgtAmt").textContent=M.target==null?"—":yen(M.target);
+  $("#tgtTail").textContent="で合わせます";
   $("#ttl").textContent=M.nm+"の合計";
   sel=wide()?ALL[0]:null;
   renderRows(); renderTotal(); renderPad();
 }
 $("#mseg").addEventListener("click",function(e){
   var b=e.target.closest("button[data-m]"); if(!b||b.dataset.m===mode) return;
-  setMode(b.dataset.m);
+  setMode(b.dataset.m); loadPrev();
   window.scrollTo({top:0});
 });
 
@@ -495,7 +507,9 @@ function total(){
 function renderTotal(){
   var t=total(), M=MODES[mode];
   $("#total").textContent=yen(t);
-  var el=$("#diff"), d=t-M.target;
+  var el=$("#diff");
+  if(M.target==null){ el.className="df"; el.textContent=t?"あるはずの金額を読み込めていません":""; return }
+  var d=t-M.target;
   el.className="df"+(t?(d===0?" ok":" ng"):"");
   /* まだ1枚も入れていないうちから「▲¥50,000」と出ると驚くので、数え始めてから出す */
   el.textContent = !t ? ""
@@ -583,12 +597,14 @@ $("#save").addEventListener("click",function(){
     id:String(d.getTime()),
     at:d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())+"T"+pad(d.getHours())+":"+pad(d.getMinutes()),
     kind:mode,
-    counts:JSON.parse(JSON.stringify(cnt)), total:t
+    counts:JSON.parse(JSON.stringify(cnt)), total:t,
+    exp:(mode==="uri"?MODES.uri.target:undefined)
   });
   /* レジ金を保存できたら、日課の「レジ金を計算する」にもチェックを付ける（2026-11-27）。
      スペアのほうは日課には入れていないので、付けない。 */
-  if(mode==="reg"){ var td=today(); if(!td.done.cash) td.done.cash=hhmm() }
-  sweep(); save(); renderLogs();
+  var td=today(), tk=(mode==="reg")?"cash":(mode==="uri")?"uri":"";
+  if(tk&&!td.done[tk]){ td.done[tk]=hhmm(); (td.dat=td.dat||{})[tk]=Date.now() }
+  sweep(); save(); renderLogs(); pushToday();
   var nm=MODES[mode].nm;
   cnts[mode]={}; setMode("reg");              /* 次の人がそのまま数えられるよう、空に戻す */
   toast(nm+" "+yen(t)+" を記録しました");
@@ -605,8 +621,12 @@ function dayLabel(key){
   var w=["日","月","火","水","木","金","土"][new Date(key+"T00:00").getDay()];
   return (+p[1])+"月"+(+p[2])+"日（"+w+"）";
 }
+var prevSeq=0;
 async function loadPrev(){
+  if(mode==="uri") return loadUri();
   if(!(window.Sales)) return;
+  var seq=++prevSeq;
+  $("#prev .hd").textContent="前日の現金売上";
   var now=new Date();
   var to=new Date(now);   to.setDate(to.getDate()-1);     /* 前の日まで */
   var from=new Date(now); from.setDate(from.getDate()-7); /* 直近1週間を見る */
@@ -614,10 +634,12 @@ async function loadPrev(){
   var r;
   try{ r=await Sales.rows(ymd(from),yKey) }
   catch(e){
+    if(seq!==prevSeq) return;
     $("#prevAmt").textContent="—";
     $("#prevSub").textContent="売上を受け取れませんでした。置き場所につながっていないかもしれません。";
     return;
   }
+  if(seq!==prevSeq) return;
   var byDay={};
   (r.rows||[]).forEach(function(s){
     if(s.voided) return;
@@ -642,6 +664,49 @@ async function loadPrev(){
   $("#prevSub").innerHTML=sub;
 }
 
+/* ---------- 売上金（2026-12-06） ----------
+   あるはずの金額 ＝ 店長が前に回収したときに残した額 ＋ そのあと（昨日まで）の現金売上。
+   今日の現金売上はレジの中にあるので入れない。くわしくは shared/asa.js */
+async function loadUri(){
+  var seq=++prevSeq;
+  $("#prev .hd").textContent="お店にあるはずの売上金";
+  $("#prevAmt").textContent="…"; $("#prevSub").textContent="計算しています…";
+  MODES.uri.target=null; renderTotal();
+  var r=null;
+  try{ r=window.Asa?await Asa.expected():{connected:false} }catch(e){ r={err:e} }
+  if(seq!==prevSeq||mode!=="uri") return;
+  if(!r||r.err||!r.connected){
+    $("#prevAmt").textContent="—";
+    $("#prevSub").innerHTML="あるはずの金額を出せませんでした（置き場所につながっていないかもしれません）。<br>数えた金額は、そのまま保存できます。";
+    return;
+  }
+  if(r.none){
+    $("#prevAmt").textContent="—";
+    $("#prevSub").innerHTML="店長がまだ、はじめの売上金を入れていません。<br>数えた金額は、そのまま保存できます。";
+    return;
+  }
+  MODES.uri.target=r.bag; renderTotal();
+  $("#prevAmt").textContent=yen(r.bag);
+  var L=r.last, sales=r.bag-(Number(L.left)||0);
+  $("#prevSub").innerHTML=esc(dayLabel(L.upto))+"までの分を店長が回収したあとの、<b>昨日までの現金売上 "+yen(sales)+"</b>"+
+    ((Number(L.left)||0)?"＋ 回収のときに残した "+yen(L.left):"")+"。<br>今日のお会計の分はレジの中なので入っていません。";
+}
+
+/* その日の記録を店長の画面へ送る（2026-12-06）。送れなかったら、この端末にためて次に送る */
+function pushToday(){
+  if(!window.Asa) return;
+  var k=ymdNow(), t=today(), rec={done:{}}, dat=t.dat||{};
+  if(t.staff) rec.staff={v:t.staff,at:t.sAt||Date.now()};
+  TASKS.forEach(function(x){
+    if(t.done[x.k]||dat[x.k]) rec.done[x.k]={t:t.done[x.k]||"",at:dat[x.k]||Date.now()};
+  });
+  ["reg","spare","uri"].forEach(function(kd){
+    var lg=DB.logs.filter(function(x){ return (x.kind||"reg")===kd&&String(x.at).indexOf(k)===0 })[0];
+    if(lg) rec[kd]={total:lg.total,counts:lg.counts,at:Number(lg.id)||Date.now(),exp:(lg.exp==null?null:lg.exp)};
+  });
+  Asa.report(k,rec).catch(function(){});
+}
+
 /* ---------- 記録 ---------- */
 /* 日課のほうの記録。だれが・何時にやったかを、日ごとに1行ずつ。 */
 function renderDays(){
@@ -661,12 +726,12 @@ function renderDays(){
         '<span class="when"><b>'+esc(dayLabel(d))+'</b>'+esc(v.staff||"（名前なし）")+'</span>'+
         '<span class="tot">'+n+'/'+TASKS.length+'</span>'+
       '</summary><div class="in">'+lines+'</div></details>';
-  }).join("")+'<div class="sec">レジ金・スペア</div>';
+  }).join("")+'<div class="sec">レジ金・スペア・売上金</div>';
 }
 function renderLogs(){
   renderDays();
   if(!DB.logs.length){
-    $("#logs").innerHTML='<div class="empty">まだレジ金・スペアの記録がありません。<br>「レジ金を計算する」から枚数を入れて保存してください。</div>';
+    $("#logs").innerHTML='<div class="empty">まだレジ金・スペア・売上金の記録がありません。<br>「レジ金を計算する」から枚数を入れて保存してください。</div>';
     $("#logNote").textContent="";
     return;
   }
@@ -681,9 +746,12 @@ function renderLogs(){
     /* あとから見たときにも、5万円（スペアは10万円）と合っていたかが分かるように出す。
        kind が無い古い記録はレジ金。 */
     var M=MODES[x.kind]||MODES.reg, sp=(x.kind==="spare");
-    var d=(Number(x.total)||0)-M.target;
-    lines+='<div class="ln"><span>'+M.lbl+'との差</span><b style="color:var('+(d?"--ng":"--ok")+')">'+
-      (d===0?"ぴったり":(d>0?"+":"−")+"¥"+Math.abs(d).toLocaleString())+'</b></div>';
+    var tg=(x.kind==="uri")?x.exp:M.target;
+    if(tg!=null){
+      var d=(Number(x.total)||0)-tg;
+      lines+='<div class="ln"><span>'+M.lbl+(x.kind==="uri"?"（"+yen(tg)+"）":"")+'との差</span><b style="color:var('+(d?"--ng":"--ok")+')">'+
+        (d===0?"ぴったり":(d>0?"+":"−")+"¥"+Math.abs(d).toLocaleString())+'</b></div>';
+    }
     return '<details class="log">'+
       '<summary>'+
         '<span class="when"><b>'+(+ymd[1])+'月'+(+ymd[2])+'日（'+w+'）</b>'+p[1]+'<span class="kd'+(sp?" sp":"")+'">'+M.nm+'</span></span>'+
@@ -720,7 +788,9 @@ document.addEventListener("visibilitychange",function(){
   if(view==="list") renderTasks();
   if(view==="log")  renderLogs();
   if(view==="count") loadPrev();
+  if(window.Asa) Asa.flush().catch(function(){});
 });
+if(window.Asa) Asa.flush().catch(function(){});
 
 /* 開いたら、まず担当をえらぶところから（竹本さんの指示・2026-11-27） */
 renderRows(); renderTotal(); renderPad();

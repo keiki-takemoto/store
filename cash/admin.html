@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="ja" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<script src="../shared/nozoom.js"></script>
+<title>売上金</title>
+<meta name="description" content="お店にあるはずの売上金と回収の記録、スタッフの朝の日課を見る店長用の画面。">
+<meta name="theme-color" content="#2BA55F">
+<link rel="icon" href="../icons/favicon-32.png" sizes="32x32">
+<link rel="stylesheet" href="../shared/theme.css">
+<style>
+html,body{touch-action:pan-x pan-y}
+.homebar{background:#2BA55F;color:#fff;display:flex;align-items:center;gap:8px;
+  padding:calc(env(safe-area-inset-top,0px) + 10px) 14px 10px;text-decoration:none;font-weight:700;font-size:15px}
+.homebar span{opacity:.85;font-weight:500;font-size:13px;margin-left:auto}
+.top{position:sticky;top:0;z-index:30;background:var(--bg);border-bottom:1px solid var(--line);padding:10px 14px 0}
+.top-in{max-width:760px;margin:0 auto}
+.tabs{display:flex;gap:4px}
+.tab{flex:1;border:none;background:transparent;border-bottom:3px solid transparent;padding:9px 4px 10px;
+  cursor:pointer;font-size:14px;color:var(--ink-3);font-weight:500;white-space:nowrap}
+.tab[aria-selected="true"]{color:var(--ink);border-bottom-color:#2BA55F;font-weight:700}
+main{max-width:760px;margin:0 auto;padding:14px 14px calc(28px + env(safe-area-inset-bottom,0px))}
+.view[data-off]{display:none}
+.card+.card{margin-top:14px}
+.note{font-size:12px;color:var(--ink-2);line-height:1.8;margin:10px 0 0}
+.empty{font-size:13px;color:var(--ink-3);padding:8px 0}
+.err{background:var(--warn-bg);color:var(--warn);border-radius:10px;padding:10px 12px;font-size:13px;line-height:1.7;margin-bottom:12px}
+
+.big{background:#C2761E;color:#fff;border-radius:12px;padding:14px 16px}
+.big .hd{font-size:13px;opacity:.92}
+.big .amt{font-size:32px;font-weight:800;font-family:var(--mono);font-variant-numeric:tabular-nums;line-height:1.2;margin-top:2px}
+.line{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);font-size:14px}
+.line:last-child{border-bottom:none}
+.line b{font-family:var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+.line small{display:block;font-size:11.5px;color:var(--ink-3);margin-top:1px}
+.chk{border-radius:10px;padding:11px 13px;font-size:13.5px;line-height:1.7;margin-top:12px}
+.chk.ok{background:var(--ok-bg);color:var(--ok)}
+.chk.ng{background:var(--ng-bg);color:var(--ng)}
+.chk.no{background:var(--surface-2);color:var(--ink-2)}
+details.days{margin-top:10px}
+details.days summary{cursor:pointer;font-size:13px;color:var(--accent);padding:4px 0}
+
+.fld{margin-bottom:12px}
+.fld>label{display:block;font-size:12px;color:var(--ink-3);font-weight:600;margin-bottom:5px}
+.fld input,.fld select{width:100%}
+.yen{position:relative}
+.yen input{padding-right:40px;font-family:var(--mono);text-align:right;font-size:20px;font-weight:700}
+.yen span{position:absolute;right:13px;top:50%;transform:translateY(-50%);color:var(--ink-3);font-size:14px}
+.btn.wide{width:100%;padding:12px;font-size:15px}
+
+.hist{padding:11px 0;border-bottom:1px solid var(--line)}
+.hist:last-child{border-bottom:none}
+.hist-top{display:flex;align-items:center;gap:8px}
+.hist-top b{font-size:14.5px}
+.hist-top .amt{margin-left:auto;font-family:var(--mono);font-weight:800;font-size:16px}
+.hist-sub{font-size:12px;color:var(--ink-3);margin-top:2px;line-height:1.6}
+.del{border:none;background:none;font-size:16px;cursor:pointer;padding:2px 4px;color:var(--ink-3)}
+
+.nav{display:flex;align-items:center;gap:8px;margin-bottom:12px}
+.nav b{flex:1;text-align:center;font-size:15.5px}
+.nav .btn{min-width:44px;padding:7px 0}
+.day{padding:12px 0;border-bottom:1px solid var(--line)}
+.day:last-child{border-bottom:none}
+.day-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.day-top b{font-size:15px}
+.day-top .who{font-size:13px;color:var(--ink-2)}
+.tg{font-size:11px;font-weight:700;border-radius:8px;padding:1px 8px;white-space:nowrap}
+.tg.ok{background:var(--ok-bg);color:var(--ok)}
+.tg.ng{background:var(--ng-bg);color:var(--ng)}
+.tg.am{background:var(--warn-bg);color:var(--warn)}
+.day-top .tg:first-of-type{margin-left:auto}
+.tasks{display:flex;gap:6px 12px;flex-wrap:wrap;font-size:12.5px;color:var(--ink-2);margin-top:6px}
+.tasks span.no{color:var(--ink-3)}
+.money{margin-top:6px;font-size:13px}
+.money div{display:flex;justify-content:space-between;gap:10px;padding:2px 0}
+.money b{font-family:var(--mono)}
+.money .d.ok{color:var(--ok)} .money .d.ng{color:var(--ng);font-weight:700}
+</style>
+</head>
+<body>
+<!-- 店長用。お金の数字が出るので、かぎの内側（2026-12-06） -->
+<script src="../shared/lock.js"></script>
+<script>if(window.Lock) Lock.guard();</script>
+<a class="homebar" href="../">← ホーム<span>売上金</span></a>
+<header class="top"><div class="top-in"><div class="tabs">
+  <button class="tab" data-v="uri" aria-selected="true">💴 売上金</button>
+  <button class="tab" data-v="asa" aria-selected="false">☑️ 朝の日課</button>
+</div></div></header>
+
+<main>
+  <div class="err" id="off" hidden>置き場所につないでいないので、見られません。<a href="../settings/#conn">設定 → 置き場所</a>でつないでください。</div>
+
+  <!-- 売上金 -->
+  <section class="view" id="v-uri">
+    <div class="card"><div class="card-b">
+      <div class="big"><div class="hd">今お店にあるはずの売上金</div><div class="amt" id="uTotal">—</div></div>
+      <div id="uLines" style="margin-top:8px"></div>
+      <div id="uCheck"></div>
+      <div id="uDays"></div>
+    </div></div>
+
+    <div class="card">
+      <div class="card-h"><h2 id="cH">回収を記録する</h2></div>
+      <div class="card-b" id="cForm">
+        <p class="note" id="cFirst" style="margin:0 0 12px" hidden><b>はじめに一度だけ。</b>いまお店にある売上金（レジ金5万円とスペアは除く）を数えて「お店に残した売上金」に入れ、「持って帰った金額」は0のまま記録してください。ここから自動計算が始まります。</p>
+        <div class="fld"><label for="cTook">持って帰った金額</label>
+          <div class="yen"><input type="number" id="cTook" inputmode="numeric" min="0" placeholder="0"><span>円</span></div></div>
+        <div class="fld"><label for="cUpto">どこまでの売上を回収したか</label>
+          <select id="cUpto"><option value="y">昨日までの売上（ふつうはこちら）</option><option value="t">今日のレジの中の分も</option></select></div>
+        <div class="fld"><label for="cLeft">お店に残した売上金</label>
+          <div class="yen"><input type="number" id="cLeft" inputmode="numeric" min="0" placeholder="0"><span>円</span></div></div>
+        <div class="fld"><label for="cMemo">メモ（任意）</label><input type="text" id="cMemo" placeholder="例：銀行に入金" autocomplete="off"></div>
+        <button class="btn primary wide" id="cSave">記録する</button>
+        <p class="note">記録すると、ここから先の現金売上でまた数え直します。<br>
+          現金で払った経費は引いていません。お店の売上金から払ったときは、メモに残しておいてください。</p>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-h"><h2>回収の記録</h2></div>
+      <div class="card-b"><div id="cList"><div class="empty">読み込んでいます…</div></div></div>
+    </div>
+  </section>
+
+  <!-- 朝の日課 -->
+  <section class="view" id="v-asa" data-off>
+    <div class="card"><div class="card-b">
+      <div class="nav"><button class="btn" data-mv="-1" aria-label="前の月">◀</button><b id="aMonth"></b><button class="btn" data-mv="1" aria-label="次の月">▶</button></div>
+      <div id="aList"><div class="empty">読み込んでいます…</div></div>
+      <p class="note">スタッフが朝の日課の画面で保存するたびに届きます。レジ金は5万円、スペアは10万円、売上金は「あるはずの金額」と比べています。</p>
+    </div></div>
+  </section>
+</main>
+
+<script src="../shared/sync.js"></script>
+<script src="../shared/sales.js"></script>
+<script src="../shared/asa.js"></script>
+<script>
+(function(){
+"use strict";
+var $=function(s){return document.querySelector(s)};
+function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+function yen(n){ n=Math.round(Number(n)||0); return (n<0?"▲¥":"¥")+Math.abs(n).toLocaleString() }
+function pad(n){ return ("0"+n).slice(-2) }
+var WD=["日","月","火","水","木","金","土"];
+function dl(key){ var p=String(key||"").split("-"); if(p.length<3) return ""; var d=new Date(+p[0],+p[1]-1,+p[2]); return (d.getMonth()+1)+"月"+d.getDate()+"日（"+WD[d.getDay()]+"）" }
+function md(key){ var p=String(key||"").split("-"); return p.length<3?"":(+p[1])+"/"+(+p[2]) }
+function hm(ms){ var d=new Date(Number(ms)); return isNaN(d)?"":pad(d.getHours())+":"+pad(d.getMinutes()) }
+function dt(iso){ var d=new Date(iso); return isNaN(d)?"":(d.getMonth()+1)+"/"+d.getDate()+" "+pad(d.getHours())+":"+pad(d.getMinutes()) }
+function diffTxt(d){ return d===0?"ぴったり":(d>0?"＋":"－")+yen(Math.abs(d)).replace("▲","") }
+function toast(m){
+  var t=document.querySelector(".toast"); if(!t){ t=document.createElement("div"); t.className="toast"; document.body.appendChild(t) }
+  t.textContent=m; t.hidden=false; clearTimeout(t._t); t._t=setTimeout(function(){ t.hidden=true },3200);
+}
+
+var E=null;            /* Asa.expected() の答え */
+var lastCheck=null;    /* いちばん新しい「売上金を数えた」記録 */
+
+/* ---------- 売上金 ---------- */
+function renderUri(){
+  if(!E){ return }
+  if(!E.connected){ $("#uTotal").textContent="—"; $("#uLines").innerHTML='<div class="empty">売上を受け取れませんでした。</div>'; return }
+  $("#cFirst").hidden=!E.none;
+  $("#cH").textContent=E.none?"はじめの売上金を入れる":"回収を記録する";
+  if(E.none){
+    $("#uTotal").textContent="—";
+    $("#uLines").innerHTML='<div class="empty">まだ起点がありません。下の「はじめの売上金を入れる」から入れてください。</div>';
+    $("#uCheck").innerHTML=""; $("#uDays").innerHTML="";
+    return;
+  }
+  var L=E.last, left=Number(L.left)||0, sales=E.bag-left;
+  $("#uTotal").textContent=yen(E.total);
+  $("#uLines").innerHTML=
+    '<div class="line"><span>売上金（昨日まで）<small>'+esc(md(L.upto))+' までの分を回収したあとの現金売上 '+yen(sales)+(left?' ＋ 残した '+yen(left):'')+'</small></span><b>'+yen(E.bag)+'</b></div>'+
+    '<div class="line"><span>レジの中（今日の現金売上）<small>レジ金の5万円とは別</small></span><b>'+yen(E.reg)+'</b></div>';
+  /* スタッフが数えた売上金 */
+  var c=lastCheck;
+  if(!c){ $("#uCheck").innerHTML='<div class="chk no">スタッフが数えた売上金の記録は、まだ届いていません。</div>' }
+  else{
+    var d=(Number(c.total)||0)-(c.exp==null?NaN:Number(c.exp));
+    var head=esc(dl(c.day))+' '+esc(hm(c.at))+' '+esc(c.staff||"")+'が数えた売上金 <b>'+yen(c.total)+'</b>';
+    if(c.exp==null||isNaN(d)) $("#uCheck").innerHTML='<div class="chk no">'+head+'（そのときは、あるはずの金額を出せていませんでした）</div>';
+    else $("#uCheck").innerHTML='<div class="chk '+(d===0?"ok":"ng")+'">'+(d===0?"✅ ":"⚠️ ")+head+'<br>あるはずの金額 '+yen(c.exp)+' と '+diffTxt(d)+'</div>';
+  }
+  var keys=Object.keys(E.byDay||{}).sort().reverse();
+  $("#uDays").innerHTML=keys.length?'<details class="days"><summary>日ごとの現金売上（'+keys.length+'日）</summary>'+
+    keys.map(function(k){ return '<div class="line"><span>'+esc(dl(k))+(k===E.today?'<small>今日・レジの中</small>':'')+'</span><b>'+yen(E.byDay[k])+'</b></div>' }).join("")+'</details>':"";
+  /* 回収の入力欄の初めの値 */
+  if(!$("#cTook").value&&document.activeElement!==$("#cTook")) $("#cTook").placeholder=String(E.bag);
+}
+function renderHist(){
+  var L=(E&&E.list)||[];
+  $("#cList").innerHTML=L.length?L.slice().reverse().map(function(x){
+    var first=!(Number(x.took)||0)&&x===L[0];
+    var d=(x.exp==null)?null:(Number(x.took)||0)+(Number(x.left)||0)-Number(x.exp);
+    return '<div class="hist"><div class="hist-top"><b>'+esc(dt(x.at))+'</b>'+
+      '<span class="amt">'+(first?"起点":yen(x.took))+'</span>'+
+      '<button class="del" data-del="'+esc(x.id)+'" aria-label="消す">🗑</button></div>'+
+      '<div class="hist-sub">'+esc(md(x.upto))+' までの売上'+(Number(x.left)?' ・ 残した '+yen(x.left):'')+
+        (d!=null&&!first?' ・ あるはず '+yen(x.exp)+(d?'（'+diffTxt(d)+'）':'（ぴったり）'):'')+
+        (x.memo?'<br>'+esc(x.memo):'')+'</div></div>';
+  }).join(""):'<div class="empty">まだ記録はありません。</div>';
+}
+$("#cSave").addEventListener("click",async function(){
+  if(!E||!E.connected){ toast("置き場所につながっていません"); return }
+  var today=Asa.ymd(new Date()), upto=($("#cUpto").value==="t")?today:Asa.addDays(today,-1);
+  var exp=E.none?null:(upto===today?E.total:E.bag);
+  var tookS=$("#cTook").value.trim(), took=tookS===""?(E.none?0:exp):parseInt(tookS,10);   /* 空なら、あるはずの金額を持って帰ったとみなす */
+  var left=parseInt($("#cLeft").value||"0",10);
+  if(isNaN(took)||took<0){ toast("持って帰った金額を入れてください"); return }
+  if(isNaN(left)||left<0){ toast("お店に残した売上金の金額を確かめてください"); return }
+  if(E.none&&!took&&!left&&!confirm("いまお店にある売上金を 0円 として始めます。よろしいですか？")) return;
+  if(!E.none&&!confirm("持って帰った "+yen(took)+"・残した "+yen(left)+" を記録します。"+
+    (exp!=null&&took+left!==exp?"\nあるはずの金額 "+yen(exp)+" と "+diffTxt(took+left-exp)+" です。":""))) return;
+  var b=this; b.disabled=true;
+  try{
+    await Asa.putC({id:"c"+Date.now().toString(36),at:new Date().toISOString(),upto:upto,took:took,left:left,
+      exp:exp,memo:$("#cMemo").value.trim()});
+    $("#cTook").value=""; $("#cLeft").value=""; $("#cMemo").value=""; $("#cUpto").value="y";
+    toast("✅ 記録しました"); await loadUri();
+  }catch(e){ toast("記録できませんでした："+((e&&e.message)||"")) }
+  b.disabled=false;
+});
+$("#cList").addEventListener("click",async function(e){
+  var b=e.target.closest("[data-del]"); if(!b) return;
+  var x=((E&&E.list)||[]).filter(function(y){ return y.id===b.dataset.del })[0]; if(!x) return;
+  if(!confirm(dt(x.at)+" の記録を消しますか？\n消すと、その前の記録から数え直します。")) return;
+  try{ var c=JSON.parse(JSON.stringify(x)); c.del=1; await Asa.putC(c); toast("消しました"); await loadUri() }
+  catch(err){ toast("消せませんでした："+((err&&err.message)||"")) }
+});
+
+/* いちばん新しい売上金の確認を、今月と先月の記録から探す */
+function findCheck(months){
+  var best=null;
+  months.forEach(function(v){
+    var d=(v&&v.d)||{};
+    Object.keys(d).forEach(function(k){
+      var u=d[k].uri; if(!u||!u.at) return;
+      if(!best||Number(u.at)>Number(best.at)) best={day:k,at:u.at,total:u.total,exp:u.exp,staff:d[k].staff&&d[k].staff.v};
+    });
+  });
+  return best;
+}
+async function loadUri(){
+  if(!Asa.on()){ $("#off").hidden=false; return }
+  try{ E=await Asa.expected() }catch(e){ E={connected:false} }
+  var now=new Date(), ym=now.getFullYear()+"-"+pad(now.getMonth()+1), pm=new Date(now.getFullYear(),now.getMonth()-1,1);
+  var ym2=pm.getFullYear()+"-"+pad(pm.getMonth()+1);
+  try{ var a=await Promise.all([Asa.month(ym),Asa.month(ym2)]); lastCheck=findCheck(a) }catch(e){}
+  renderUri(); renderHist();
+}
+
+/* ---------- 朝の日課 ---------- */
+var TASKS=[["light","電気"],["music","音楽"],["cash","レジ金"],["uri","売上金"]];
+var aym=(function(){ var d=new Date(); return d.getFullYear()+"-"+pad(d.getMonth()+1) })();
+function moneyLine(nm,x,target){
+  if(!x) return "";
+  var tg=(target==null)?x.exp:target, d=(tg==null)?null:(Number(x.total)||0)-Number(tg);
+  return '<div><span>'+nm+'（'+esc(hm(x.at))+'）</span><span><b>'+yen(x.total)+'</b>'+
+    (d==null?'':' <span class="d '+(d===0?"ok":"ng")+'">'+(target==null?"あるはず"+yen(tg)+"と ":"")+diffTxt(d)+'</span>')+'</span></div>';
+}
+async function loadAsa(){
+  if(!Asa.on()){ $("#off").hidden=false; return }
+  var p=aym.split("-"); $("#aMonth").textContent=p[0]+"年"+(+p[1])+"月";
+  $("#aList").innerHTML='<div class="empty">読み込んでいます…</div>';
+  var v; try{ v=await Asa.month(aym) }catch(e){ $("#aList").innerHTML='<div class="empty">読み込めませんでした：'+esc((e&&e.message)||"")+'</div>'; return }
+  var d=v.d||{}, keys=Object.keys(d).sort().reverse();
+  $("#aList").innerHTML=keys.length?keys.map(function(k){
+    var r=d[k], dn=r.done||{}, n=0;
+    var ts=TASKS.map(function(t){ var x=dn[t[0]], on=x&&x.t; if(on) n++; return '<span class="'+(on?"":"no")+'">'+(on?"✅":"⬜️")+t[1]+(on?" "+esc(x.t):"")+'</span>' }).join("");
+    var tags=[];
+    tags.push(n===TASKS.length?'<span class="tg ok">日課ぜんぶ</span>':'<span class="tg am">日課 '+n+'/'+TASKS.length+'</span>');
+    if(r.reg&&Number(r.reg.total)!==50000) tags.push('<span class="tg ng">レジ金が合わない</span>');
+    if(r.uri&&r.uri.exp!=null&&Number(r.uri.total)!==Number(r.uri.exp)) tags.push('<span class="tg ng">売上金が合わない</span>');
+    return '<div class="day"><div class="day-top"><b>'+esc(dl(k))+'</b><span class="who">'+esc((r.staff&&r.staff.v)||"（名前なし）")+'</span>'+tags.join("")+'</div>'+
+      '<div class="tasks">'+ts+'</div>'+
+      '<div class="money">'+moneyLine("レジ金",r.reg,50000)+moneyLine("スペア",r.spare,100000)+moneyLine("売上金",r.uri,null)+'</div></div>';
+  }).join(""):'<div class="empty">この月の記録はありません。</div>';
+}
+document.querySelector("#v-asa .nav").addEventListener("click",function(e){
+  var b=e.target.closest("[data-mv]"); if(!b) return;
+  var p=aym.split("-"), d=new Date(+p[0],+p[1]-1+(+b.dataset.mv),1);
+  aym=d.getFullYear()+"-"+pad(d.getMonth()+1); loadAsa();
+});
+
+/* ---------- 共通 ---------- */
+var view="uri";
+function show(v){
+  view=(v==="asa")?"asa":"uri";
+  ["uri","asa"].forEach(function(x){ $("#v-"+x).toggleAttribute("data-off",x!==view) });
+  document.querySelectorAll(".tab").forEach(function(t){ t.setAttribute("aria-selected",String(t.dataset.v===view)) });
+  if(view==="uri") loadUri(); else loadAsa();
+}
+document.querySelector(".tabs").addEventListener("click",function(e){
+  var b=e.target.closest(".tab[data-v]"); if(b) show(b.dataset.v);
+});
+document.addEventListener("visibilitychange",function(){ if(document.visibilityState==="visible") show(view) });
+show((location.hash||"").slice(1));
+
+if("serviceWorker" in navigator){
+  window.addEventListener("load",function(){ navigator.serviceWorker.register("../sw.js").catch(function(){}) });
+}
+["gesturestart","gesturechange","gestureend"].forEach(function(ev){
+  document.addEventListener(ev,function(e){ e.preventDefault() },{passive:false});
+});
+})();
+</script>
+</body>
+</html>
