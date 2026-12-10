@@ -1414,6 +1414,147 @@ grant execute on function photo_del_range(text, text, text)       to anon, authe
 
 
 -- ========================================================================
+-- 給与明細（2026-12-10）
+-- 店長が月ごとに作って「スタッフに渡す」と、その人の個人用リンクでだけ見られる。
+-- 人は個人用の合言葉（store_staff.tok）で決める。名前を直しても明細はついてくる。
+-- みんな共通の合言葉では見られない（誰の明細か決まらないため）。
+-- 名簿から外した人（やめた人）も、リンクがあれば自分の明細は見られる。
+--
+-- 明細をデータで渡すには、先に本人の承諾が要る（所得税法231条）。
+-- 承諾した／紙を希望した日時は store_payslip_ok に残る（history に全部）。
+-- 承諾していない人には明細の中身を返さない（届いている件数だけ返す）。
+-- ========================================================================
+
+create table if not exists store_payslips (
+  id         text primary key,
+  tok        text not null,
+  month      text not null,                        -- 2026-12
+  name       text not null default '',
+  data       jsonb not null default '{}'::jsonb,    -- 明細の中身（アプリが作る）
+  published  boolean not null default false,       -- スタッフに渡したか
+  deleted    boolean not null default false,
+  pub_at     timestamptz,                          -- はじめて渡した日時
+  seen_at    timestamptz,                          -- 本人がはじめて開いた日時
+  updated_at timestamptz not null default now()
+);
+create index if not exists store_payslips_tok on store_payslips (tok, month);
+alter table store_payslips enable row level security;
+
+create table if not exists store_payslip_ok (
+  tok     text primary key,
+  name    text not null default '',
+  ok      boolean not null default true,           -- false ＝ 紙で受け取りたい
+  at      timestamptz not null default now(),
+  history jsonb not null default '[]'::jsonb       -- [{ok, at}] 変えた記録
+);
+alter table store_payslip_ok enable row level security;
+-- どちらもポリシーは作らない ＝ 表への直接の読み書きは全部拒否される。
+
+-- 店長：明細を出す・直す・消す（id ごと。ここに無いものはそのまま）
+create or replace function payslip_put(p_key text, p_rows jsonb)
+returns jsonb language plpgsql security definer set search_path = public as $$
+begin
+  if not admin_ok(p_key) then raise exception 'bad_key'; end if;
+  if p_rows is null or jsonb_typeof(p_rows) <> 'array' then raise exception 'bad_input'; end if;
+  insert into store_payslips (id, tok, month, name, data, published, deleted, pub_at, updated_at)
+  select x->>'id', x->>'tok', x->>'month', coalesce(x->>'name',''),
+         coalesce(x->'data','{}'::jsonb),
+         coalesce((x->>'published')::boolean, false),
+         coalesce((x->>'deleted')::boolean, false),
+         case when coalesce((x->>'published')::boolean, false) then now() end,
+         now()
+    from jsonb_array_elements(p_rows) x
+   where coalesce(x->>'id','') <> '' and coalesce(x->>'tok','') <> ''
+     and coalesce(x->>'month','') ~ '^[0-9]{4}-[0-9]{2}$'
+  on conflict (id) do update
+    set tok = excluded.tok, month = excluded.month, name = excluded.name,
+        data = excluded.data, published = excluded.published, deleted = excluded.deleted,
+        pub_at = case when excluded.published then coalesce(store_payslips.pub_at, now())
+                      else store_payslips.pub_at end,
+        updated_at = now();
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- 店長：その月の明細と、みんなの受け取り方
+create or replace function payslip_list(p_key text, p_month text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+begin
+  if not admin_ok(p_key) then raise exception 'bad_key'; end if;
+  return jsonb_build_object('ok', true,
+    'rows', coalesce((select jsonb_agg(jsonb_build_object(
+        'id', p.id, 'tok', p.tok, 'month', p.month, 'name', p.name, 'data', p.data,
+        'published', p.published, 'pub_at', p.pub_at, 'seen_at', p.seen_at,
+        'updated_at', p.updated_at) order by p.name)
+      from store_payslips p
+     where not p.deleted and (coalesce(p_month,'') = '' or p.month = p_month)), '[]'::jsonb),
+    'agree', coalesce((select jsonb_agg(jsonb_build_object(
+        'tok', a.tok, 'name', a.name, 'ok', a.ok, 'at', a.at))
+      from store_payslip_ok a), '[]'::jsonb));
+end $$;
+
+-- スタッフ：自分の明細（渡されたものだけ）。承諾していなければ件数だけ
+create or replace function payslip_mine(p_code text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  v_tok text := btrim(coalesce(p_code,''));
+  v_ok  store_payslip_ok%rowtype;
+  v_has boolean;
+begin
+  if length(v_tok) < 8 then raise exception 'bad_code'; end if;
+  if not exists (select 1 from store_staff where tok = v_tok)
+     and not exists (select 1 from store_payslips where tok = v_tok) then
+    -- 個人用のリンクではない（昔の共通リンク）か、知らない合言葉
+    return jsonb_build_object('ok', true, 'personal', false);
+  end if;
+  select * into v_ok from store_payslip_ok where tok = v_tok;
+  v_has := found;
+  return jsonb_build_object('ok', true, 'personal', true,
+    'agree', case when v_has then jsonb_build_object('ok', v_ok.ok, 'at', v_ok.at) end,
+    'count', (select count(*) from store_payslips
+               where tok = v_tok and published and not deleted),
+    'rows', case when v_has and v_ok.ok then coalesce((select jsonb_agg(jsonb_build_object(
+        'id', p.id, 'month', p.month, 'name', p.name, 'data', p.data,
+        'pub_at', p.pub_at, 'updated_at', p.updated_at) order by p.month desc)
+      from store_payslips p
+     where p.tok = v_tok and p.published and not p.deleted), '[]'::jsonb)
+      else '[]'::jsonb end);
+end $$;
+
+-- スタッフ：アプリで受け取る（p_ok=true）／紙で受け取りたい（false）
+create or replace function payslip_agree(p_code text, p_ok boolean, p_name text default '')
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare v_tok text := btrim(coalesce(p_code,''));
+begin
+  if length(v_tok) < 8 or not exists (select 1 from store_staff where tok = v_tok) then
+    raise exception 'bad_code';
+  end if;
+  insert into store_payslip_ok (tok, name, ok, at, history)
+  values (v_tok, coalesce(p_name,''), coalesce(p_ok,false), now(),
+          jsonb_build_array(jsonb_build_object('ok', coalesce(p_ok,false), 'at', now())))
+  on conflict (tok) do update
+    set name = excluded.name, ok = excluded.ok, at = now(),
+        history = store_payslip_ok.history || excluded.history;
+  return jsonb_build_object('ok', true, 'agree', coalesce(p_ok,false));
+end $$;
+
+-- スタッフ：開いた印（店長の画面に「見た」と出す）
+create or replace function payslip_seen(p_code text, p_id text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+begin
+  update store_payslips set seen_at = now()
+   where id = p_id and tok = btrim(coalesce(p_code,'')) and length(tok) >= 8
+     and published and seen_at is null;
+  return jsonb_build_object('ok', true);
+end $$;
+
+grant execute on function payslip_put(text, jsonb)               to anon, authenticated;
+grant execute on function payslip_list(text, text)               to anon, authenticated;
+grant execute on function payslip_mine(text)                     to anon, authenticated;
+grant execute on function payslip_agree(text, boolean, text)     to anon, authenticated;
+grant execute on function payslip_seen(text, text)               to anon, authenticated;
+
+
+-- ========================================================================
 -- ★ 合言葉を入れる（ここだけは自分の値に書き換えてから実行）
 -- ========================================================================
 -- 下の2行の『 』の中を、自分で決めた合言葉に書き換えて実行してください。

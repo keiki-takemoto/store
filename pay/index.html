@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="ja" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<script src="../shared/nozoom.js"></script>
+<title>給与明細</title>
+<meta name="description" content="人件費の記録から月ごとの給与明細を作り、スタッフ本人のリンクに渡す店長用の画面。">
+<meta name="theme-color" content="#2BA55F">
+<link rel="icon" href="../icons/favicon-32.png" sizes="32x32">
+<link rel="stylesheet" href="../shared/theme.css">
+<style>
+html,body{touch-action:pan-x pan-y}
+.homebar{background:#2BA55F;color:#fff;display:flex;align-items:center;gap:8px;
+  padding:calc(env(safe-area-inset-top,0px) + 10px) 14px 10px;text-decoration:none;font-weight:700;font-size:15px}
+.homebar span{opacity:.85;font-weight:500;font-size:13px;margin-left:auto}
+main{max-width:760px;margin:0 auto;padding:14px 14px calc(28px + env(safe-area-inset-bottom,0px))}
+.card+.card,.card+.st,.st+.st{margin-top:14px}
+.note{font-size:12px;color:var(--ink-2);line-height:1.8;margin:10px 0 0}
+.empty{font-size:13px;color:var(--ink-3);padding:8px 0}
+.err{background:var(--warn-bg);color:var(--warn);border-radius:10px;padding:10px 12px;font-size:13px;line-height:1.7;margin-bottom:12px}
+.nav{display:flex;align-items:center;gap:8px}
+.nav b{flex:1;text-align:center;font-size:16px}
+.nav .btn{min-width:44px;padding:7px 0}
+.fld{margin-top:12px}
+.fld>label{display:block;font-size:12px;color:var(--ink-3);font-weight:600;margin-bottom:5px}
+.fld input{width:100%}
+
+/* ひとりぶん */
+.st{background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);overflow:hidden}
+.st>summary{list-style:none;cursor:pointer;padding:13px 15px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.st>summary::-webkit-details-marker{display:none}
+.st>summary b{font-size:16px}
+.st>summary .net{margin-left:auto;font-family:var(--mono);font-weight:800;font-size:16px;white-space:nowrap}
+.st>summary .sub{flex-basis:100%;font-size:12px;color:var(--ink-3)}
+.st[open]>summary{border-bottom:1px solid var(--line)}
+.st-b{padding:12px 15px 16px}
+.tg{font-size:11px;font-weight:700;border-radius:8px;padding:1px 8px;white-space:nowrap}
+.tg.ok{background:var(--ok-bg);color:var(--ok)}
+.tg.ng{background:var(--ng-bg);color:var(--ng)}
+.tg.am{background:var(--warn-bg);color:var(--warn)}
+.tg.gr{background:var(--surface-2);color:var(--ink-2)}
+.tg.bl{background:var(--accent-2);color:var(--accent)}
+h3{font-size:12px;color:var(--ink-3);font-weight:700;letter-spacing:.08em;margin:14px 0 6px}
+h3:first-child{margin-top:0}
+.calc{font-size:13.5px}
+.calc div{display:flex;justify-content:space-between;gap:10px;padding:4px 0;border-bottom:1px dashed var(--line)}
+.calc div:last-child{border-bottom:0}
+.calc b{font-family:var(--mono);white-space:nowrap}
+.calc small{display:block;font-size:11px;color:var(--ink-3)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px 10px}
+.in{display:block}
+.in>span:first-child{display:block;font-size:11.5px;color:var(--ink-3);margin-bottom:3px}
+.in .yen{position:relative;display:block}
+.in .yen input{width:100%;padding-right:30px;text-align:right;font-family:var(--mono)}
+.in .yen i{position:absolute;right:10px;top:50%;transform:translateY(-50%);color:var(--ink-3);font-style:normal;font-size:12px}
+.in input[type=text],textarea{width:100%}
+textarea{min-height:60px;resize:vertical}
+.taxhint{font-size:12px;color:var(--ink-2);background:var(--surface-2);border-radius:8px;padding:8px 10px;margin-top:8px;line-height:1.7}
+.warn{background:var(--warn-bg);color:var(--warn);border-radius:10px;padding:9px 12px;font-size:12.5px;line-height:1.7;margin-top:10px}
+.okbox{background:var(--ok-bg);color:var(--ok);border-radius:10px;padding:9px 12px;font-size:12.5px;line-height:1.7;margin-top:10px}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.acts .btn{flex:1;min-width:130px;padding:11px 10px}
+details.pv{margin-top:12px}
+details.pv summary{cursor:pointer;font-size:13px;color:var(--accent);padding:4px 0}
+details.pv .ps{margin-top:8px}
+</style>
+</head>
+<body>
+<!-- 店長用。お給料の額が出るので、かぎの内側（2026-12-10） -->
+<script src="../shared/lock.js"></script>
+<script>if(window.Lock) Lock.guard();</script>
+<a class="homebar" href="../">← ホーム<span>給与明細</span></a>
+
+<main>
+  <div class="err" id="off" hidden>置き場所につないでいないので、明細を渡せません。<a href="../settings/#conn">設定 → 置き場所</a>でつないでください。</div>
+
+  <div class="card"><div class="card-b">
+    <div class="nav"><button class="btn" data-mv="-1" aria-label="前の月">◀</button><b id="mLabel"></b><button class="btn" data-mv="1" aria-label="次の月">▶</button></div>
+    <div class="fld"><label for="payday">支給日（この月の分を払う日）</label><input type="date" id="payday"></div>
+    <p class="note" style="margin-top:8px">支給の欄は<b>経費 → 人件費</b>の記録から自動で入ります。控除（所得税・住民税・社会保険など）は手で入れてください。<br>
+      「スタッフに渡す」を押すと、その人の<b>個人用のリンク</b>の「給与明細」に出ます。ほかの人には見えません。</p>
+  </div></div>
+
+  <div id="list" style="margin-top:14px"><div class="empty">読み込んでいます…</div></div>
+
+  <div class="card" style="margin-top:14px"><div class="card-h"><h2>アプリで渡すときの決まり</h2></div><div class="card-b">
+    <p class="note" style="margin:0">給与明細をアプリで渡すには、<b>先に本人の承諾</b>が要ります（所得税法231条）。
+      スタッフがアプリの「給与明細」で「アプリで受け取る」を押すと承諾になり、日時がここに残ります。<br>
+      <b>承諾していない人・「紙で受け取りたい」を選んだ人には、紙で渡してください。</b>「PDF」で印刷できます。</p>
+  </div></div>
+</main>
+
+<script src="../shared/sync.js"></script>
+<script src="../shared/books.js"></script>
+<script src="../shared/payslip.js"></script>
+<script>
+(function(){
+"use strict";
+var $=function(s){return document.querySelector(s)};
+function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+function yen(n){ return "¥"+Math.round(Number(n)||0).toLocaleString() }
+function pad(n){ return ("0"+n).slice(-2) }
+function norm(s){ return String(s||"").replace(/[\s　]/g,"") }
+function dt(iso){ var d=new Date(iso); return isNaN(d)?"":(d.getMonth()+1)+"/"+d.getDate()+" "+pad(d.getHours())+":"+pad(d.getMinutes()) }
+function toast(m){
+  var t=document.querySelector(".toast"); if(!t){ t=document.createElement("div"); t.className="toast"; document.body.appendChild(t) }
+  t.textContent=m; t.hidden=false; clearTimeout(t._t); t._t=setTimeout(function(){ t.hidden=true },3200);
+}
+function readJ(k,d){ try{ var v=JSON.parse(localStorage.getItem(k)); return v==null?d:v }catch(e){ return d } }
+function writeJ(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)) }catch(e){} }
+
+var K="storepay.v1";
+/* 控除の欄。順番どおりに並ぶ。fix:1 は毎月ほぼ同じなので、前の月の額を入れておく */
+var DED=[
+  {nm:"健康保険",fix:1},{nm:"介護保険",fix:1},{nm:"厚生年金",fix:1},{nm:"雇用保険"},
+  {nm:"所得税"},{nm:"住民税",fix:1},{nm:"その他"}
+];
+
+/* 見る月：はじめは先月（明細はふつう月が明けてから作るため） */
+var now=new Date(), ym={y:now.getFullYear(),m:now.getMonth()};   /* m は 1〜12 にあとで直す */
+if(ym.m===0){ ym.y--; ym.m=12 }
+function ymKey(o){ return o.y+"-"+pad(o.m) }
+function shiftYm(o,n){ var d=new Date(o.y,o.m-1+n,1); return {y:d.getFullYear(),m:d.getMonth()+1} }
+
+var SRV={rows:[],agree:{}}, PREV={}, loaded=false, loadErr="";
+var drafts={};   /* sid → 入れかけの控除など（画面を描き直しても消えないように） */
+
+function shopName(){
+  var v=readJ("storeregset.v1",null); var rc=(v&&v.rc)||{};
+  return String(rc.shop||"")||"ZIPANG";
+}
+
+/* ---- 人件費から支給を出す ---- */
+function laborOf(s,month){
+  return Books.inPeriod("labor",month).filter(function(r){
+    return r.sid ? r.sid===s.id : norm(r.name)===norm(s.name);
+  });
+}
+function calc(s,month){
+  var rows=laborOf(s,month), byW={}, days={}, min=0, fare=0, fdays=0;
+  rows.forEach(function(r){
+    var w=Number(r.wage)||0, m=Books.minutes(r);
+    (byW[w]=byW[w]||{min:0,amt:0}); byW[w].min+=m; byW[w].amt+=Books.pay(r);
+    days[r.day]=1; min+=m;
+    var f=Number(r.fare)||0; if(f){ fare+=f; fdays++ }
+  });
+  var ws=Object.keys(byW).map(Number).sort(function(a,b){return a-b});
+  var pay=ws.map(function(w){
+    return {nm:ws.length>1?"基本給（時給"+w.toLocaleString()+"円）":"基本給", amt:byW[w].amt,
+            ds:"時給 "+w.toLocaleString()+"円 × "+Payslip.hm(byW[w].min)};
+  });
+  if(fare) pay.push({nm:"交通費", amt:fare, free:1, ds:fdays+"日分"});
+  return {pay:pay, days:Object.keys(days).length, min:min, n:rows.length};
+}
+
+/* 入力欄の値（下書き → 置き場所の明細 → 前の月の明細 の順） */
+function inputsFor(s,ex){
+  if(drafts[s.id]) return drafts[s.id];
+  var d={ded:{},extraNm:"",extraAmt:"",memo:""};
+  if(ex){
+    (ex.data.ded||[]).forEach(function(x){ d.ded[x.nm]=x.amt });
+    var ext=(ex.data.pay||[]).filter(function(x){ return x.extra })[0];
+    if(ext){ d.extraNm=ext.nm; d.extraAmt=ext.amt }
+    d.memo=ex.data.memo||"";
+  }else{
+    var p=PREV[s.tok];
+    if(p) (p.data.ded||[]).forEach(function(x){
+      if(DED.some(function(k){ return k.nm===x.nm&&k.fix })) d.ded[x.nm]=x.amt;
+    });
+  }
+  return d;
+}
+function build(s,month,inp){
+  var c=calc(s,month), pay=c.pay.slice();
+  var ea=Math.round(Number(inp.extraAmt)||0);
+  if(ea) pay.push({nm:String(inp.extraNm||"").trim()||"手当", amt:ea, extra:1});
+  var ded=DED.map(function(k){ return {nm:k.nm, amt:Math.round(Number(inp.ded[k.nm])||0)} });
+  return {v:1, shop:shopName(), month:month, name:s.name, sid:s.id,
+    payday:$("#payday").value||"", days:c.days, min:c.min, pay:pay, ded:ded, memo:String(inp.memo||"").trim()};
+}
+function sig(d){ return JSON.stringify([d.pay,d.ded,d.days,d.min,d.payday,d.memo,d.name]) }
+
+/* ---- 置き場所 ---- */
+async function load(){
+  var month=ymKey(ym);
+  $("#mLabel").textContent=ym.y+"年"+ym.m+"月分";
+  if(!Books.syncOn()){ $("#off").hidden=false; setPayday(); loaded=true; render(); return }
+  try{
+    var r=await Sync.payslipList(month), p=await Sync.payslipList(ymKey(shiftYm(ym,-1)));
+    if(month!==ymKey(ym)) return;
+    var ag={}; (r.agree||[]).forEach(function(a){ ag[a.tok]=a });
+    SRV={rows:r.rows||[], agree:ag};
+    PREV={}; (p.rows||[]).forEach(function(x){ PREV[x.tok]=x });
+    loadErr="";
+  }catch(e){ loadErr=(e&&e.message)||"読み込めませんでした" }
+  setPayday(); loaded=true; render();
+}
+
+/* 支給日：前に入れた日を、月の何日・何か月後として覚えておく */
+function setPayday(){
+  var ex=SRV.rows.filter(function(x){ return x.data&&x.data.payday })[0];
+  if(ex){ $("#payday").value=ex.data.payday; return }
+  var m=readJ(K,{}); if(!m.dom){ $("#payday").value=""; return }
+  var t=shiftYm(ym,m.add||0), last=new Date(t.y,t.m,0).getDate();
+  $("#payday").value=t.y+"-"+pad(t.m)+"-"+pad(Math.min(m.dom,last));
+}
+$("#payday").addEventListener("change",function(){
+  var v=this.value.split("-"); if(v.length!==3) return;
+  var add=(+v[0]-ym.y)*12+(+v[1]-ym.m);
+  writeJ(K,{dom:+v[2], add:add});
+  render();
+});
+
+function render(){
+  var month=ymKey(ym), staff=Books.staff(), box=$("#list");
+  if(!loaded){ box.innerHTML='<div class="empty">読み込んでいます…</div>'; return }
+  var byTok={}; SRV.rows.forEach(function(x){ byTok[x.tok]=x });
+  var people=staff.filter(function(s){ return calc(s,month).n>0 || (s.tok&&byTok[s.tok]) });
+  var h=loadErr?'<div class="err">置き場所から読み込めませんでした：'+esc(loadErr)+'</div>':'';
+  if(!people.length){
+    box.innerHTML=h+'<div class="card"><div class="card-b"><div class="empty">この月は人件費の記録がありません。経費 → 人件費 に働いた時間が入ると、ここに出ます。</div></div></div>';
+    return;
+  }
+  box.innerHTML=h+people.map(function(s){ return personHtml(s,month,s.tok?byTok[s.tok]:null) }).join("");
+}
+
+function agreeTag(s){
+  var a=s.tok&&SRV.agree[s.tok];
+  if(!a) return '<span class="tg gr">受け取り方：まだ</span>';
+  return a.ok?'<span class="tg ok">アプリで受け取る</span>':'<span class="tg ng">紙を希望</span>';
+}
+function personHtml(s,month,ex){
+  var inp=inputsFor(s,ex), d=build(s,month,inp), t=Payslip.totals(d), a=s.tok&&SRV.agree[s.tok];
+  var st=ex&&ex.published
+    ? '<span class="tg bl">渡しました '+esc(dt(ex.pub_at))+'</span>'+(ex.seen_at?'<span class="tg ok">本人が見た</span>':'')
+    : (ex?'<span class="tg am">下書き</span>':'');
+  var changed=ex&&ex.published&&sig(ex.data)!==sig(d);
+  var open=drafts[s.id]?" open":"";
+  var h='<details class="st" data-sid="'+esc(s.id)+'"'+open+'><summary><b>'+esc(s.name)+'</b>'+agreeTag(s)+st+
+    '<span class="net">'+yen(t.net)+'</span>'+
+    '<span class="sub">出勤 '+d.days+'日・'+Payslip.hm(d.min)+'　支給 '+yen(t.pay)+'　控除 '+yen(t.ded)+'</span></summary><div class="st-b">';
+
+  h+='<h3>支給（人件費から）</h3><div class="calc">'+
+    d.pay.filter(function(x){ return !x.extra }).map(function(x){
+      return '<div><span>'+esc(x.nm)+(x.ds?'<small>'+esc(x.ds)+'</small>':'')+'</span><b>'+yen(x.amt)+'</b></div>';
+    }).join("")+'</div>';
+  h+='<div class="grid" style="margin-top:8px">'+
+    '<label class="in"><span>手当の名前（任意）</span><input type="text" data-f="extraNm" value="'+esc(inp.extraNm)+'" placeholder="例：皆勤手当" autocomplete="off"></label>'+
+    '<label class="in"><span>手当の金額</span><span class="yen"><input type="number" inputmode="numeric" data-f="extraAmt" value="'+esc(inp.extraAmt)+'" placeholder="0"><i>円</i></span></label></div>';
+
+  h+='<h3>控除</h3><div class="grid">'+DED.map(function(k){
+    var v=inp.ded[k.nm]; return '<label class="in"><span>'+k.nm+'</span><span class="yen"><input type="number" inputmode="numeric" data-ded="'+k.nm+'" value="'+(v?esc(v):"")+'" placeholder="0"><i>円</i></span></label>';
+  }).join("")+'</div>';
+  h+='<div class="taxhint">所得税のかかる額（交通費を除く）：<b>'+yen(t.taxable)+'</b><br>所得税はこの額で「源泉徴収税額表」の月額表を見て入れてください。</div>';
+  h+='<div class="fld"><label>お知らせ（明細の下に出ます・任意）</label><textarea data-f="memo" placeholder="例：12月から時給が変わりました">'+esc(inp.memo)+'</textarea></div>';
+
+  h+='<details class="pv"><summary>明細の見本を見る</summary>'+Payslip.html(d)+'</details>';
+
+  if(!s.tok) h+='<div class="warn">この人の個人用リンクがまだ置き場所に届いていません。設定 → スタッフ を一度開いてから、もう一度ためしてください。</div>';
+  else if(!a) h+='<div class="warn">本人がまだ「アプリで受け取る」を選んでいません。渡しても、選ぶまでは中身は見えません（承諾が要るため）。それまでは紙で渡してください。</div>';
+  else if(!a.ok) h+='<div class="warn">本人が<b>紙で受け取りたい</b>を選んでいます（'+esc(dt(a.at))+'）。「PDF」で印刷して渡してください。</div>';
+  else h+='<div class="okbox">'+esc(dt(a.at))+' に本人が「アプリで受け取る」を選びました。</div>';
+  if(changed) h+='<div class="warn">渡したあとに中身が変わりました。「渡し直す」を押すと、本人の明細も新しくなります。</div>';
+
+  h+='<div class="acts">'+
+    (ex&&ex.published
+      ? (changed?'<button class="btn primary" data-act="pub"'+(s.tok?"":" disabled")+'>渡し直す</button>':'')+'<button class="btn" data-act="unpub">取り下げる</button>'
+      : '<button class="btn primary" data-act="pub"'+(s.tok?"":" disabled")+'>スタッフに渡す</button><button class="btn" data-act="draft"'+(s.tok?"":" disabled")+'>下書きで保存</button>')+
+    '<button class="btn" data-act="pdf">PDF</button></div>';
+  return h+'</div></details>';
+}
+
+/* 入力したら、その人の下書きにして、見出しの数字だけ描き直す */
+$("#list").addEventListener("input",function(e){
+  var box=e.target.closest(".st"); if(!box) return;
+  var s=Books.staff().filter(function(x){ return x.id===box.dataset.sid })[0]; if(!s) return;
+  var ex=s.tok?SRV.rows.filter(function(x){ return x.tok===s.tok })[0]:null;
+  var inp=JSON.parse(JSON.stringify(inputsFor(s,ex)));
+  if(e.target.dataset.ded) inp.ded[e.target.dataset.ded]=e.target.value;
+  else if(e.target.dataset.f) inp[e.target.dataset.f]=e.target.value;
+  drafts[s.id]=inp;
+  var d=build(s,ymKey(ym),inp), t=Payslip.totals(d);
+  box.querySelector("summary .net").textContent=yen(t.net);
+  box.querySelector("summary .sub").textContent="出勤 "+d.days+"日・"+Payslip.hm(d.min)+"　支給 "+yen(t.pay)+"　控除 "+yen(t.ded);
+  box.querySelector(".taxhint b").textContent=yen(t.taxable);
+  var pv=box.querySelector("details.pv"); var o=pv.open;
+  pv.innerHTML='<summary>明細の見本を見る</summary>'+Payslip.html(d); pv.open=o;
+});
+
+$("#list").addEventListener("click",async function(e){
+  var b=e.target.closest("[data-act]"); if(!b) return;
+  var box=b.closest(".st");
+  var s=Books.staff().filter(function(x){ return x.id===box.dataset.sid })[0]; if(!s) return;
+  var month=ymKey(ym), ex=s.tok?SRV.rows.filter(function(x){ return x.tok===s.tok })[0]:null;
+  var d=build(s,month,inputsFor(s,ex)), act=b.dataset.act;
+  if(act==="pdf"){ try{ await Payslip.save(d,{paper:true}) }catch(err){ toast("PDFを作れませんでした") } return }
+  if(!Books.syncOn()){ toast("置き場所につないでいません"); return }
+  if(!s.tok){ toast("個人用リンクがまだありません"); return }
+  if(act==="pub"&&!d.payday&&!confirm("支給日が入っていません。このまま渡しますか？")) return;
+  if(act==="pub"&&Payslip.totals(d).net<0){ toast("差引支給額がマイナスです。控除を確かめてください"); return }
+  if(act==="unpub"&&!confirm(s.name+"さんの明細を取り下げますか？本人のアプリから見えなくなります。")) return;
+  var row={id:ex?ex.id:("ps_"+month+"_"+s.id), tok:s.tok, month:month, name:s.name, data:d,
+    published:act==="pub", deleted:false};
+  b.disabled=true;
+  try{
+    await Sync.payslipPut([row]);
+    delete drafts[s.id];
+    toast(act==="pub"?"✅ "+s.name+"さんに渡しました":act==="unpub"?"取り下げました":"下書きを保存しました");
+    await load();
+  }catch(err){ b.disabled=false; toast("保存できませんでした："+((err&&err.message)||"")) }
+});
+
+document.querySelectorAll("[data-mv]").forEach(function(b){
+  b.addEventListener("click",function(){
+    if(Object.keys(drafts).length&&!confirm("保存していない入力があります。月を変えると消えます。よろしいですか？")) return;
+    drafts={}; ym=shiftYm(ym,+b.dataset.mv); loaded=false; render();
+    load();
+  });
+});
+
+Books.onChange(function(){ if(loaded) render() });
+render();
+load();
+if(Books.syncOn()) Books.syncNow(true);
+})();
+</script>
+</body>
+</html>

@@ -243,6 +243,23 @@
     staffMe: function () {
       return rpc("staff_me", { p_code: (CFG && CFG.code) || "" });
     },
+    /* 給与明細（2026-12-10）。作って渡すのは店長用キー。
+       見るのは個人用の合言葉だけ（共通の合言葉では見られない） */
+    payslipPut: function (rows) {
+      return rpc("payslip_put", { p_key: (CFG && CFG.key) || "", p_rows: rows || [] });
+    },
+    payslipList: function (month) {
+      return rpc("payslip_list", { p_key: (CFG && CFG.key) || "", p_month: month || "" });
+    },
+    payslipMine: function () {
+      return rpc("payslip_mine", { p_code: (CFG && CFG.code) || "" });
+    },
+    payslipAgree: function (ok, name) {
+      return rpc("payslip_agree", { p_code: (CFG && CFG.code) || "", p_ok: !!ok, p_name: name || "" });
+    },
+    payslipSeen: function (id) {
+      return rpc("payslip_seen", { p_code: (CFG && CFG.code) || "", p_id: id });
+    },
     /* レジ（会計）。店長用キーだけ。レジは店舗管理アプリの中にある */
     salePut: function (rows) {
       return rpc("sale_put", { p_key: (CFG && CFG.key) || "", p_rows: rows || [] });
