@@ -203,6 +203,7 @@ body:not([data-view="ask"]) .askbar{display:none}
     <a href="#s-visit">来店を数える</a>
     <a href="#s-sum">集計</a>
     <a href="#s-tana">棚卸し</a>
+    <a href="#s-kyuyo">給与明細</a>
     <a href="#s-help">こまったとき</a>
   </nav>
 
@@ -378,6 +379,47 @@ body:not([data-view="ask"]) .askbar{display:none}
         営業中に数えても大丈夫です。</div>
       <div class="tip">月末の夜と翌朝にまたがっても構いません。
         <b>月のはじめ（7日まで）</b>は、前の月の棚卸しの「続き」としてまとまります。</div>
+    </div>
+  </details>
+
+  <!-- ========== 給与明細（2026-12-10） ========== -->
+  <details class="sect" id="s-kyuyo">
+    <summary><span class="ic">💴</span>
+      <span class="ti">給与明細<i>毎月の明細をアプリで受け取る・渡す</i></span><span class="ar">›</span></summary>
+    <div class="body">
+      <div class="h4">スタッフが見るとき</div>
+      <ol class="steps">
+        <li><b>自分専用のスタッフ用アプリを開いて「🧾 給与明細」を押す</b>
+          <span class="sm">このアプリ（店舗管理）ではありません。店長からもらった<b>自分専用のリンク</b>で開いてください。</span></li>
+        <li><b>はじめの1回だけ、受け取り方をえらぶ</b>
+          <span class="sm">「<b>アプリで受け取る（同意する）</b>」か「<b>紙で受け取りたい</b>」。あとからいつでも変えられます。</span></li>
+        <li><b>見たい月を押す</b>
+          <span class="sm">新しく届いた明細には「新着」と出ます。</span></li>
+        <li><b>「PDFで保存する」を押す</b>
+          <span class="sm">スマホでは共有の画面が出るので「ファイルに保存」などをえらびます。</span></li>
+      </ol>
+      <div class="tip warn"><b>自分専用のリンクは、人に送らないでください。</b>
+        リンクを知っている人なら、あなたの明細を見られてしまいます。</div>
+
+      <div class="h4">店長がやること（毎月）</div>
+      <ol class="steps">
+        <li><b>ホーム → 「🧾 給与明細」を開く</b>
+          <span class="sm">暗証番号がいります。はじめは<b>先月分</b>が出ます。</span></li>
+        <li><b>支給日を入れる</b>
+          <span class="sm">一度入れれば、次の月からは同じ日が入ります。</span></li>
+        <li><b>ひとりずつ開いて、出勤日数と労働時間を見る</b>
+          <span class="sm">支給は<b>経費 → 人件費</b>の記録から自動で入ります。合わないときは人件費を直してください。</span></li>
+        <li><b>控除を入れる</b>
+          <span class="sm">社会保険と住民税は前の月の額が入っています。<b>所得税は毎月入れます。</b>
+            画面の「課税対象額」で、国税庁の源泉徴収税額表（月額表）を見てください。</span></li>
+        <li><b>「スタッフに渡す」を押す</b>
+          <span class="sm">本人のアプリにだけ出ます。押す前なら「下書きで保存」もできます。</span></li>
+      </ol>
+      <div class="tip warn"><b>アプリで渡せるのは「アプリで受け取る」を選んだ人だけです</b>（法律で本人の承諾が要るため）。
+        <b>「紙を希望」「受け取り方：まだ」</b>の人には、<b>「PDF」</b>で印刷して紙で渡してください。</div>
+      <div class="tip">渡したあとで人件費を直すと「<b>渡し直す</b>」が出ます。押すと本人の明細も新しくなります。
+        まちがえて渡したときは「取り下げる」で見えなくなります。</div>
+      <div class="tip">名前の横に「<b>本人が見た</b>」と出れば、本人が明細を開いています。</div>
     </div>
   </details>
 
