@@ -126,9 +126,10 @@ function shiftYm(o,n){ var d=new Date(o.y,o.m-1+n,1); return {y:d.getFullYear(),
 var SRV={rows:[],agree:{}}, PREV={}, loaded=false, loadErr="";
 var drafts={};   /* sid → 入れかけの控除など（画面を描き直しても消えないように） */
 
-function shopName(){
+/* 事業所の名前と住所は、設定 → レジ のレシートの欄から借りる */
+function shopInfo(){
   var v=readJ("storeregset.v1",null); var rc=(v&&v.rc)||{};
-  return String(rc.shop||"")||"ZIPANG";
+  return {shop:String(rc.shop||"")||"ZIPANG", addr:String(rc.addr||"")};
 }
 
 /* ---- 人件費から支給を出す ---- */
@@ -150,8 +151,8 @@ function calc(s,month){
     return {nm:ws.length>1?"基本給（時給"+w.toLocaleString()+"円）":"基本給", amt:byW[w].amt,
             ds:"時給 "+w.toLocaleString()+"円 × "+Payslip.hm(byW[w].min)};
   });
-  if(fare) pay.push({nm:"交通費", amt:fare, free:1, ds:fdays+"日分"});
-  return {pay:pay, days:Object.keys(days).length, min:min, n:rows.length};
+  if(fare) pay.push({nm:"通勤手当", amt:fare, free:1, ds:fdays+"日分"});
+  return {pay:pay, days:Object.keys(days).length, min:min, wages:ws, n:rows.length};
 }
 
 /* 入力欄の値（下書き → 置き場所の明細 → 前の月の明細 の順） */
@@ -176,10 +177,11 @@ function build(s,month,inp){
   var ea=Math.round(Number(inp.extraAmt)||0);
   if(ea) pay.push({nm:String(inp.extraNm||"").trim()||"手当", amt:ea, extra:1});
   var ded=DED.map(function(k){ return {nm:k.nm, amt:Math.round(Number(inp.ded[k.nm])||0)} });
-  return {v:1, shop:shopName(), month:month, name:s.name, sid:s.id,
-    payday:$("#payday").value||"", days:c.days, min:c.min, pay:pay, ded:ded, memo:String(inp.memo||"").trim()};
+  var si=shopInfo();
+  return {v:1, shop:si.shop, addr:si.addr, month:month, name:s.name, sid:s.id,
+    payday:$("#payday").value||"", days:c.days, min:c.min, wages:c.wages, pay:pay, ded:ded, memo:String(inp.memo||"").trim()};
 }
-function sig(d){ return JSON.stringify([d.pay,d.ded,d.days,d.min,d.payday,d.memo,d.name]) }
+function sig(d){ return JSON.stringify([d.pay,d.ded,d.days,d.min,d.payday,d.memo,d.name,d.shop,d.addr||""]) }
 
 /* ---- 置き場所 ---- */
 async function load(){
@@ -252,8 +254,8 @@ function personHtml(s,month,ex){
   h+='<h3>控除</h3><div class="grid">'+DED.map(function(k){
     var v=inp.ded[k.nm]; return '<label class="in"><span>'+k.nm+'</span><span class="yen"><input type="number" inputmode="numeric" data-ded="'+k.nm+'" value="'+(v?esc(v):"")+'" placeholder="0"><i>円</i></span></label>';
   }).join("")+'</div>';
-  h+='<div class="taxhint">所得税のかかる額（交通費を除く）：<b>'+yen(t.taxable)+'</b><br>所得税はこの額で「源泉徴収税額表」の月額表を見て入れてください。</div>';
-  h+='<div class="fld"><label>お知らせ（明細の下に出ます・任意）</label><textarea data-f="memo" placeholder="例：12月から時給が変わりました">'+esc(inp.memo)+'</textarea></div>';
+  h+='<div class="taxhint">課税対象額（総支給額 − 通勤手当 − 社会保険料）：<b>'+yen(t.taxable)+'</b><br>所得税は、この額で国税庁の「源泉徴収税額表（月額表）」を見て入れてください。社会保険料を入れてから見てください。</div>';
+  h+='<div class="fld"><label>備考（明細の下に出ます・任意）</label><textarea data-f="memo" placeholder="例：12月から時給が変わりました">'+esc(inp.memo)+'</textarea></div>';
 
   h+='<details class="pv"><summary>明細の見本を見る</summary>'+Payslip.html(d)+'</details>';
 
