@@ -98,7 +98,7 @@ textarea.cp{width:100%;margin-top:10px;font-family:var(--mono);font-size:12px;li
 <body>
 <!-- 2026-12-05 かぎの外側に出した（竹本さんの指示：スタッフが棚卸しを入力できるように）。
      この画面に出るのは在庫の数・売れた数・売上だけ（売上は集計でもスタッフに見えている）。仕入れ値は出さない。
-     在庫を書きかえる「反映」は review.html（かぎの内側）だけ。 -->
+     2026-12-11 から、数を打つとその場で在庫になる。review.html（かぎの内側）は確かめるだけ。 -->
 <script src="../shared/lock.js"></script>
 <a class="homebar" href="../">← ホーム<span>在庫管理</span></a>
 
@@ -110,9 +110,9 @@ textarea.cp{width:100%;margin-top:10px;font-family:var(--mono);font-size:12px;li
   </div>
   <div class="monhint" id="monHint"></div>
   <div class="upd">更新日時：<b id="upd">—</b></div>
-  <!-- 月次の棚卸し（2026-12-05）。スタッフが数える → 店長が確かめて反映 -->
+  <!-- 月次の棚卸し。スタッフが数える（その場で在庫になる）→ 店長が確かめる -->
   <a class="listlink" href="./count.html">🔢 今月の棚卸し（数を打つ・だれでも） <span>›</span></a>
-  <a class="listlink" href="./review.html">🔒 棚卸しの確認・在庫に反映（店長） <span>›</span></a>
+  <a class="listlink" href="./review.html">🔒 棚卸しの確認・帳簿との差（店長） <span>›</span></a>
   <a class="listlink" href="./list.html">📋 棚卸しリスト（番号順の一覧） <span>›</span></a>
 
   <div id="noneCard" hidden><div class="card"><div class="sec">
@@ -133,7 +133,7 @@ textarea.cp{width:100%;margin-top:10px;font-family:var(--mono);font-size:12px;li
         <div id="cats"></div>
         <p class="note">カテゴリーを押すと、その中の商品が出ます。<br>
           <b>在庫</b>は<a href="../settings/#item">設定 → 商品</a>の「店舗にある数」です。
-          お会計をすると自動で減ります。数え直すときは、上の<b>「今月の棚卸し」</b>で数を打ち、店長が<b>「棚卸しの確認」</b>から反映します。<br>
+          お会計をすると自動で減ります。数が合わないときは、上の<b>「今月の棚卸し」</b>で数を打つと、その場で在庫が直ります。<br>
           <b>売れた数</b>と<b>売上</b>は、上で選んでいる月のぶんです。打ち消したお会計は入っていません。<br>
           赤い行は、<b>いつもの数</b>より少なくなっているもの（<b>足りない数</b>が1つ以上）です。
           注文は<a href="../order/">発注</a>の画面からできます。</p>

@@ -5,15 +5,16 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <script src="../shared/nozoom.js"></script>
 <title>棚卸しの確認</title>
-<meta name="description" content="スタッフが数えた棚卸しの数を店長が確かめて、在庫に反映する画面。">
+<meta name="description" content="スタッフが数えた棚卸しの進み具合と、帳簿との差を店長が確かめる画面。">
 <meta name="theme-color" content="#2BA55F">
 <link rel="icon" href="../icons/favicon-32.png" sizes="32x32">
 <link rel="stylesheet" href="../shared/theme.css">
 <style>
 /* 月次の棚卸し・店長用（2026-12-05）。かぎの内側（仕入れ値と帳簿の数が見えるため）。
    スタッフが count.html で打った数（shared/tana.js）を見て、
-   ①帳簿と違うものを確かめる ②おかしいものは「数え直し」を頼む ③「在庫に反映」 の順。
-   反映するときは、数えたあとに売れた・届いたぶんを足し引きする（数えた数 ＋ いまの帳簿 − 数えたときの帳簿）。 */
+   ①進み具合 ②帳簿と違うものを確かめる ③おかしいものは「数え直し」を頼む。
+   2026-12-11 から、スタッフが打った数は**その場で在庫になる**ので「在庫に反映」のボタンは無い。
+   ここに出る「差」は、帳簿と合わなかったぶん（棚卸差異）の記録。 */
 .homebar{background:#2BA55F;color:#fff;display:flex;align-items:center;gap:8px;
   padding:calc(env(safe-area-inset-top,0px) + 10px) 14px 10px;text-decoration:none;font-weight:700;font-size:15px}
 .homebar span{opacity:.85;font-weight:500;font-size:13px;margin-left:auto}
@@ -78,15 +79,15 @@ details summary{cursor:pointer;font-size:13.5px;font-weight:700;padding:4px 0}
     <div class="card-h"><h2>② 帳簿と違う商品</h2><span class="hint" id="dHint"></span></div>
     <div class="sec">
       <div class="tw"><table class="t" id="diffs"></table></div>
-      <p class="note">金額の大きい順です。<b>帳簿</b>は、スタッフが数えたときの帳簿の数です。<br>
+      <p class="note">金額の大きい順です。<b>帳簿</b>は、数える直前に入っていた在庫の数です（いまの在庫は、数えた数に直っています）。<br>
         おかしいと思うものは<b>「数え直し」</b>を押すと、スタッフの画面の「数え直し」に出ます。
         スタッフが数え直すと、ここが新しい数に変わります。</p>
     </div>
   </div>
 
   <div class="card">
-    <div class="card-h"><h2>③ 在庫に反映</h2></div>
-    <div class="sec apply" id="apply"></div>
+    <div class="card-h"><h2>③ きょう数えた人</h2></div>
+    <div class="sec" id="today"></div>
   </div>
 
   <div class="card">
@@ -134,13 +135,15 @@ function byNo(a,b){
 }
 function D(){ return Tana.doc() }
 function ent(id){ var c=D().c[id]; return c&&typeof c.n==="number"?c:null }
-function book(it,c){ return numOf(c.bk)!==null?c.bk:it.stock }
-function reOn(id){ var r=D().re[id]; if(!r||!r.on) return false; var c=D().c[id]; return !c||(c.at||0)<r.at }
-/* 反映していない（前の反映より後に数えた・直した）もの */
-function pending(){
-  var ap=D().ap, t=ap?ap.at:0;
-  return items.filter(function(it){ var c=ent(it.id); return c&&(c.at||0)>t });
+function book(it,c){ return numOf(c.bk)!==null?c.bk:null }
+/* 帳簿とのズレ。数え直したぶんも足した合計（置き場所が数えている） */
+function gap(it,c){
+  if(numOf(c.d)!==null) return c.d;
+  var b=book(it,c); return b===null?null:c.n-b;
 }
+function reOn(id){ var r=D().re[id]; if(!r||!r.on) return false; var c=D().c[id]; return !c||(c.at||0)<r.at }
+function startOfToday(){ var d=new Date(); d.setHours(0,0,0,0); return d.getTime() }
+var DAY0=startOfToday();
 
 function render(){
   var counted=0, diff=0, dy=0, val=0, noCost=0, byCat={}, rows=[], todo=[];
@@ -153,7 +156,7 @@ function render(){
     if(it.cost===null) noCost++;
     else val+=c.n*it.cost;
     var b=book(it,c);
-    var d=b===null?null:c.n-b;
+    var d=gap(it,c);
     if(d){
       diff++; g.diff++;
       var y=it.cost===null?null:d*it.cost;
@@ -184,7 +187,7 @@ function render(){
         var on=reOn(r.it.id);
         return '<tr><td class="no n">'+esc(r.it.no)+'</td>'+
           '<td>'+esc(r.it.name)+'<small>'+esc(r.it.cat||"")+(r.c.by?' ・ '+esc(r.c.by):'')+' ・ '+hm(r.c.at)+'</small></td>'+
-          '<td class="n">'+r.b+'</td><td class="n">'+r.c.n+'</td>'+
+          '<td class="n">'+(r.b===null?"—":r.b)+'</td><td class="n">'+r.c.n+'</td>'+
           '<td class="n '+(r.d<0?"ng":"ok")+'">'+sgn(r.d)+'</td>'+
           '<td class="n">'+(r.y===null?"—":yen(r.y))+'</td>'+
           '<td><button type="button" class="rq" data-re="'+esc(r.it.id)+'" aria-pressed="'+on+'">'+(on?"頼んだ":"数え直し")+'</button></td></tr>';
@@ -196,70 +199,43 @@ function render(){
     return '<tr><td class="no n">'+esc(it.no)+'</td><td>'+esc(it.name)+'<small>'+esc(it.cat||"")+'</small></td><td class="n">帳簿 '+(it.stock===null?"—":it.stock)+'</td></tr>';
   }).join("")+(todo.length>400?'<tr><td colspan="3" class="empty">ほか '+(todo.length-400)+'点</td></tr>':'');
 
-  var ap=D().ap, pend=pending(), re=items.filter(function(it){ return reOn(it.id) }).length;
-  var h='';
-  if(ap) h+='<div class="done"><b>'+hm(ap.at)+' に反映しました</b>（'+esc(ap.by||"")+'・'+ap.n+'点・差 '+sgn(ap.dq)+'個・'+yen(ap.dy)+'）</div>';
-  if(pend.length){
-    h+='<p class="note" style="margin:0">数えた商品 <b>'+pend.length+'点</b>の在庫を、数えた数に置きかえます。'+
-      '<b>数えていない商品はさわりません。</b><br>'+
-      '数えたあとに売れた・届いたぶんは、自動で足し引きします（数えた数 ＋ いまの帳簿 − 数えたときの帳簿）。'+
-      (re?'<br><span class="warn">数え直しを頼んでいる商品が '+re+'点あります。数え直しが済んでから反映するのがおすすめです。</span>':'')+
-      (counted<items.length?'<br>まだ数えていない商品が '+(items.length-counted)+'点あります。':'')+'</p>'+
-      '<button type="button" class="btn primary" id="go">在庫に反映する（'+pend.length+'点）</button>';
+  /* きょう、だれが何点数えたか（何人かで同時に数えるので、進み具合がすぐ分かるように） */
+  var by={}, tToday=0, last=0;
+  items.forEach(function(it){
+    var c=ent(it.id); if(!c||(c.at||0)<DAY0) return;
+    var k=c.by||"（名前なし）";
+    var g=by[k]||(by[k]={n:0,at:0}); g.n++; tToday++;
+    if((c.at||0)>g.at) g.at=c.at;
+    if((c.at||0)>last) last=c.at;
+  });
+  var names=Object.keys(by).sort(function(a,b){ return by[b].n-by[a].n });
+  var re=items.filter(function(it){ return reOn(it.id) }).length;
+  var h='<p class="note" style="margin:0 0 10px"><b>スタッフが打った数は、その場で在庫になっています。</b>'+
+    '営業中に数えても大丈夫です（そのあと売れたぶんはレジが引きます）。</p>';
+  if(names.length){
+    h+='<div class="tw"><table class="t"><tr><th>数えた人</th><th style="text-align:right">きょう</th><th style="text-align:right">さいご</th></tr>'+
+      names.map(function(k){
+        return '<tr><td>'+esc(k)+'</td><td class="n">'+by[k].n+'点</td><td class="n">'+hm(by[k].at)+'</td></tr>';
+      }).join("")+
+      '<tr><td><b>あわせて</b></td><td class="n"><b>'+tToday+'点</b></td><td class="n">'+hm(last)+'</td></tr></table></div>';
   }else{
-    h+='<p class="note" style="margin:0">'+(ap?"反映したあとに数えた商品はありません。":"まだ反映できる数がありません。")+'</p>';
+    h+='<p class="note" style="margin:0">きょうはまだだれも数えていません。</p>';
   }
-  $("#apply").innerHTML=h;
+  if(re) h+='<p class="note warn" style="margin:10px 0 0">数え直しを頼んでいる商品が '+re+'点あります。</p>';
+  if(counted<items.length) h+='<p class="note" style="margin:10px 0 0">まだ数えていない商品が '+(items.length-counted)+'点あります。</p>';
+  $("#today").innerHTML=h;
 }
 
 $("#diffs").addEventListener("click",function(e){
   var b=e.target.closest("button[data-re]"); if(!b) return;
   var id=b.dataset.re, on=!reOn(id);
-  Tana.edit(function(d){ d.re[id]={on:on, at:Date.now()} });
-  render();
-  Tana.sync().then(render).catch(function(){ toast("送れませんでした。つながったらもう一度押してください") });
+  b.disabled=true;
+  Tana.recount([id],on).then(render).catch(function(){
+    b.disabled=false; toast("送れませんでした。つながったらもう一度押してください");
+  });
 });
 
-function chunk(a,n){ var o=[]; for(var i=0;i<a.length;i+=n) o.push(a.slice(i,i+n)); return o }
 var busy=false;
-$("#apply").addEventListener("click",async function(e){
-  if(!e.target.closest("#go")||busy) return;
-  if(!connected()){ toast("置き場所につないでいないので、反映できません"); return }
-  busy=true; var btn=$("#go"); btn.disabled=true; btn.textContent="最新の数を受け取っています…";
-  var t0=Date.now();   /* これより後に打たれた数は、今回は入れない（次の反映にまわる） */
-  try{
-    await Tana.sync();
-    var cur={}, r=await Sync.itemsGet(null);
-    (r.items||[]).forEach(function(s){ cur[s.id]=s });
-    var pend=pending().filter(function(it){ return (ent(it.id).at||0)<=t0 });
-    if(!pend.length){ toast("反映する数がありません"); busy=false; render(); return }
-    if(!confirm(pend.length+"点の在庫を、数えた数に置きかえます。\n数えていない商品はさわりません。\n\nよろしいですか。")){ busy=false; render(); return }
-    btn.textContent="反映しています…";
-    var rows=[], dq=0, dy=0, skip=0;
-    pend.forEach(function(it){
-      var s=cur[it.id], c=ent(it.id);
-      if(!s||s.deleted){ skip++; return }
-      var now=numOf(s.stock), bk=numOf(c.bk);
-      var v=(now!==null&&bk!==null)?c.n+(now-bk):c.n;
-      v=Math.max(0,Math.round(v));
-      var b=bk!==null?bk:now;
-      if(b!==null){ dq+=c.n-b; if(numOf(s.cost)!==null) dy+=(c.n-b)*s.cost }
-      rows.push({id:s.id, no:String(s.no||""), name:String(s.name||""), cat:String(s.cat||""),
-        price:numOf(s.price), cost:numOf(s.cost), stock:v, alert:numOf(s.alert),
-        vendor:String(s.vendor||""), vno:String(s.vno||""), par:numOf(s.par), lot:numOf(s.lot), deleted:false});
-    });
-    var parts=chunk(rows,200);
-    for(var i=0;i<parts.length;i++) await Sync.itemsPut(parts[i],null);
-    rows.forEach(function(x){ if(byId[x.id]) byId[x.id].stock=x.stock });
-    var val=0; items.forEach(function(it){ var c=ent(it.id); if(c&&it.cost!==null) val+=c.n*it.cost });
-    Tana.edit(function(d){ d.ap={at:t0, by:"店長", n:rows.length, dq:dq, dy:Math.round(dy), val:Math.round(val)} });
-    await Tana.sync();
-    toast(rows.length+"点の在庫を反映しました"+(skip?"（消された商品 "+skip+"点はとばしました）":""));
-  }catch(err){
-    toast("反映できませんでした："+((err&&err.message)||""));
-  }
-  busy=false; render();
-});
 
 var M0=null;
 async function show(m){
@@ -278,7 +254,7 @@ function toast(m){
   toastEl.textContent=m; toastEl.hidden=false;
   clearTimeout(tt); tt=setTimeout(function(){ toastEl.hidden=true },4000);
 }
-setInterval(function(){ if(!document.hidden&&!busy&&M) Tana.sync().then(render).catch(function(){}) },30000);
+setInterval(function(){ if(!document.hidden&&!busy&&M) Tana.sync().then(render).catch(function(){}) },8000);
 
 async function load(){
   if(!connected()){
@@ -292,7 +268,7 @@ async function load(){
   /* スタッフの画面と同じ決め方：7日までに開いて、前の月の棚卸しがまだ反映されていなければ前の月 */
   var m=Tana.ym();
   if(new Date().getDate()<=7){
-    try{ var d=await Tana.peek(Tana.shiftYm(m,-1)); if(Object.keys(d.c).length&&!d.ap) m=Tana.shiftYm(m,-1) }catch(e){}
+    try{ var d=await Tana.peek(Tana.shiftYm(m,-1)); if(Object.keys(d.c).length) m=Tana.shiftYm(m,-1) }catch(e){}
   }
   show(m);
 }

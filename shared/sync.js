@@ -243,6 +243,22 @@
     staffMe: function () {
       return rpc("staff_me", { p_code: (CFG && CFG.code) || "" });
     },
+    /* 棚卸し（2026-12-11）。スタッフの携帯からも打てるように、合言葉でも通る。
+       数えた数は tanaCount の中でそのまま在庫に入る。店長用キーでも同じ関数を使う。 */
+    tanaKey: function () { return (CFG && (CFG.code || CFG.key)) || "" },
+    tanaItems: function () {
+      return rpc("tana_items", { p_code: root.Sync.tanaKey() });
+    },
+    tanaGet: function (ym) {
+      return rpc("tana_get", { p_code: root.Sync.tanaKey(), p_ym: ym });
+    },
+    tanaCount: function (ym, rows) {
+      return rpc("tana_count", { p_code: root.Sync.tanaKey(), p_ym: ym, p_rows: rows || [] });
+    },
+    /* 数え直しを頼む・取り消す。店長用キーだけ */
+    tanaRecount: function (ym, ids, on) {
+      return rpc("tana_recount", { p_key: (CFG && CFG.key) || "", p_ym: ym, p_ids: ids || [], p_on: !!on });
+    },
     /* 給与明細（2026-12-10）。作って渡すのは店長用キー。
        見るのは個人用の合言葉だけ（共通の合言葉では見られない） */
     payslipPut: function (rows) {

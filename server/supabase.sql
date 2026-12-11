@@ -1555,6 +1555,142 @@ grant execute on function payslip_seen(text, text)               to anon, authen
 
 
 -- ========================================================================
+-- 棚卸し（2026-12-11 竹本さんの指示：スタッフの携帯から・3人同時・すぐ在庫へ）
+--
+-- これまでは店の iPad だけで、店長用キーで meta_get / meta_put を
+-- 読み書きしていた。スタッフの携帯（個人用リンク）からも打てるように、
+-- 合言葉（tok）で通る関数を用意する。
+--   ・スタッフには 仕入れ値 も 帳簿の在庫数 も返さない（番号・名前・カテゴリーだけ）
+--   ・数えた数は、この関数の中で「その場で在庫に書き込む」（竹本さんの指示）
+--     営業中に数えるので、数えた瞬間の棚の数＝在庫。あとで売れたぶんは
+--     レジが引くので、そのまま合い続ける
+--   ・3人が同時に送っても消えないように、月の記録を行ごと取り置いて（for update）
+--     サーバーの中で混ぜる。同じ商品は at が新しいほうが勝つ
+--   ・同じ数を2回送っても在庫は1回しか動かない（at が新しくないものは何もしない）
+--
+-- 月の記録 store_meta の "tana:2026-12"
+--   { v:1, c:{ 商品id:{n,by,at,bk,d,ap} }, re:{ 商品id:{on,at} } }
+--     n … 数えた数（null は消した）   by … 数えた人   at … 打った時刻（ミリ秒）
+--     bk … 書きかえる前の在庫        d  … 帳簿とのズレの合計（数え直しても足していく）
+--     ap … 在庫に入れた印
+-- ========================================================================
+
+-- スタッフ：数えるための商品リスト（仕入れ値・在庫数は返さない）
+create or replace function tana_items(p_code text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare v_items jsonb; v_cats jsonb;
+begin
+  if not (code_ok(p_code) or admin_ok(p_code)) then raise exception 'bad_code'; end if;
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'id', i.id, 'no', i.no, 'name', i.name, 'cat', i.cat) order by i.no, i.name), '[]'::jsonb)
+    into v_items from store_items i where not i.deleted;
+  select v into v_cats from store_meta where k = 'cats';
+  return jsonb_build_object('ok', true, 'items', v_items, 'cats', coalesce(v_cats, '[]'::jsonb));
+end $$;
+
+-- スタッフ・店長：その月の棚卸しの記録を受け取る
+create or replace function tana_get(p_code text, p_ym text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare v jsonb;
+begin
+  if not (code_ok(p_code) or admin_ok(p_code)) then raise exception 'bad_code'; end if;
+  if coalesce(p_ym,'') !~ '^[0-9]{4}-[0-9]{2}$' then raise exception 'bad_input'; end if;
+  select store_meta.v into v from store_meta where k = 'tana:' || p_ym;
+  return jsonb_build_object('ok', true, 'v', coalesce(v, 'null'::jsonb));
+end $$;
+
+-- スタッフ・店長：数えた数を送る。そのまま在庫に入れて、混ぜた記録を返す
+--   p_rows = [{id, n（null で消す）, by, at}]
+create or replace function tana_count(p_code text, p_ym text, p_rows jsonb)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  v_k text; v_doc jsonb; v_c jsonb; v_x jsonb; v_cur jsonb;
+  v_id text; v_at bigint; v_n int; v_bk int; v_by text; v_d int; v_hit int := 0;
+begin
+  if not (code_ok(p_code) or admin_ok(p_code)) then raise exception 'bad_code'; end if;
+  if coalesce(p_ym,'') !~ '^[0-9]{4}-[0-9]{2}$' then raise exception 'bad_input'; end if;
+  if p_rows is null or jsonb_typeof(p_rows) <> 'array' then raise exception 'bad_input'; end if;
+  v_k := 'tana:' || p_ym;
+
+  -- 3台から同時に送られても消えないように、この月の行を取り置いてから混ぜる
+  insert into store_meta (k, v) values (v_k, jsonb_build_object('v', 1, 'c', '{}'::jsonb, 're', '{}'::jsonb))
+    on conflict (k) do nothing;
+  select store_meta.v into v_doc from store_meta where k = v_k for update;
+  if v_doc is null or jsonb_typeof(v_doc) <> 'object' then v_doc := jsonb_build_object('v', 1); end if;
+  v_c := v_doc->'c';
+  if v_c is null or jsonb_typeof(v_c) <> 'object' then v_c := '{}'::jsonb; end if;
+
+  for v_x in select e.value from jsonb_array_elements(p_rows) e loop
+    v_id := coalesce(v_x->>'id', '');
+    v_at := coalesce((v_x->>'at')::bigint, 0);
+    if v_id = '' or v_at <= 0 then continue; end if;
+    v_cur := v_c->v_id;
+    -- 古いもの・送り直しは何もしない（在庫を二度動かさないため）
+    if v_cur is not null and coalesce((v_cur->>'at')::bigint, 0) >= v_at then continue; end if;
+    v_by := left(btrim(coalesce(v_x->>'by', '')), 30);
+    v_d  := coalesce((v_cur->>'d')::int, 0);
+
+    if v_x->>'n' is null then
+      -- 打った数を消した（在庫はさわらない）
+      v_c := v_c || jsonb_build_object(v_id,
+        jsonb_build_object('n', null, 'by', v_by, 'at', v_at, 'd', v_d));
+      v_hit := v_hit + 1;
+      continue;
+    end if;
+
+    v_n := greatest(0, least(99999, floor((v_x->>'n')::numeric)::int));
+    select i.stock into v_bk from store_items i where i.id = v_id and not i.deleted;
+    if not found then continue; end if;
+    -- 数えた今の棚の数が本当の在庫。そのまま書きかえる
+    update store_items set stock = v_n, updated_at = now() where id = v_id;
+    v_c := v_c || jsonb_build_object(v_id, jsonb_build_object(
+      'n', v_n, 'by', v_by, 'at', v_at, 'bk', v_bk,
+      'd', v_d + (v_n - coalesce(v_bk, v_n)), 'ap', true));
+    v_hit := v_hit + 1;
+  end loop;
+
+  if v_hit > 0 then
+    v_doc := (v_doc || jsonb_build_object('v', 1)) || jsonb_build_object('c', v_c);
+    update store_meta set v = v_doc, updated_at = now() where k = v_k;
+  end if;
+  return jsonb_build_object('ok', true, 'n', v_hit, 'v', v_doc);
+end $$;
+
+-- 店長：数え直しを頼む・取り消す（数えた数とぶつからないように、同じ行の中で直す）
+create or replace function tana_recount(p_key text, p_ym text, p_ids jsonb, p_on boolean)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare v_k text; v_doc jsonb; v_re jsonb; v_id text; v_at bigint;
+begin
+  if not admin_ok(p_key) then raise exception 'bad_key'; end if;
+  if coalesce(p_ym,'') !~ '^[0-9]{4}-[0-9]{2}$' then raise exception 'bad_input'; end if;
+  if p_ids is null or jsonb_typeof(p_ids) <> 'array' then raise exception 'bad_input'; end if;
+  v_k := 'tana:' || p_ym;
+  v_at := (extract(epoch from now()) * 1000)::bigint;
+
+  insert into store_meta (k, v) values (v_k, jsonb_build_object('v', 1, 'c', '{}'::jsonb, 're', '{}'::jsonb))
+    on conflict (k) do nothing;
+  select store_meta.v into v_doc from store_meta where k = v_k for update;
+  if v_doc is null or jsonb_typeof(v_doc) <> 'object' then v_doc := jsonb_build_object('v', 1); end if;
+  v_re := v_doc->'re';
+  if v_re is null or jsonb_typeof(v_re) <> 'object' then v_re := '{}'::jsonb; end if;
+
+  for v_id in select e.value #>> '{}' from jsonb_array_elements(p_ids) e loop
+    if coalesce(v_id,'') = '' then continue; end if;
+    v_re := v_re || jsonb_build_object(v_id, jsonb_build_object('on', coalesce(p_on, true), 'at', v_at));
+  end loop;
+
+  v_doc := (v_doc || jsonb_build_object('v', 1)) || jsonb_build_object('re', v_re);
+  update store_meta set v = v_doc, updated_at = now() where k = v_k;
+  return jsonb_build_object('ok', true, 'v', v_doc);
+end $$;
+
+grant execute on function tana_items(text)                      to anon, authenticated;
+grant execute on function tana_get(text, text)                  to anon, authenticated;
+grant execute on function tana_count(text, text, jsonb)         to anon, authenticated;
+grant execute on function tana_recount(text, text, jsonb, boolean) to anon, authenticated;
+
+
+-- ========================================================================
 -- ★ 合言葉を入れる（ここだけは自分の値に書き換えてから実行）
 -- ========================================================================
 -- 下の2行の『 』の中を、自分で決めた合言葉に書き換えて実行してください。
