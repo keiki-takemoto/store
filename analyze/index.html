@@ -468,6 +468,7 @@ h4.sub{font-size:12px;color:var(--ink-3);font-weight:600;margin:16px 0 8px;lette
 
 <script src="../shared/sync.js"></script>
 <script src="../shared/sales.js"></script>
+<script src="../shared/books.js"></script>
 <script src="../shared/power.js"></script>
 <script>
 (function(){
@@ -1408,11 +1409,23 @@ function renderGuest(){
   $("#guTbl").innerHTML=h;
 }
 
-/* ---------- スタッフ（5つの力） ---------- *//* ---------- スタッフ（5つの力） ---------- */
+/* ---------- スタッフ（はたらきの図） ---------- */
 /* スタッフ用アプリと同じ出し方（shared/power.js）で、全員ぶんを店長が見るところ。
    店長なので、ここだけは売上と粗利も並べて出す。
    先月ぶんは、もう受け取ってある中から切り出すので、取り直しはしない。 */
-function powerRows(sales,vis){
+/* 人件費の記録は名簿の名前、レジは表示名。レジに合わせる（2026-12-13） */
+function laborsOf(mk){
+  if(!window.Books) return [];
+  var disp={};
+  (Books.staff()||[]).forEach(function(s){
+    var n=String(s.name||"").trim(); if(n) disp[n]=String(s.disp||s.name||"").trim();
+  });
+  return Books.inPeriod("labor", monthPre(mk)).map(function(r){
+    var n=String(r.name||"").trim();
+    return {name:(disp[n]||n||"（担当なし）"), day:r.day, start:r.start, end:r.end};
+  }).filter(function(r){ return r.start&&r.end });
+}
+function powerRows(sales,vis,mk){
   var hi=hiLine(), m={}, order=[];
   function row(nm){
     if(!m[nm]){
@@ -1440,7 +1453,12 @@ function powerRows(sales,vis){
       r.cats[c]=(r.cats[c]||0)+q;
     });
   });
-  return order.map(function(k){ return m[k] });
+  /* 働いた時間と、同じ時間帯のお店の平均。スタッフ用アプリの置き場所と同じ計算 */
+  var labs=mk?laborsOf(mk):[];
+  labs.forEach(function(L){ row(L.name) });        /* 立っただけで売れなかった人も出す */
+  var out=order.map(function(k){ return m[k] });
+  Power.applyHours(out, labs, sales||[]);
+  return out;
 }
 
 function renderStaff(){
@@ -1451,44 +1469,57 @@ function renderStaff(){
   });
 
   $("#stfH").textContent=pick.y+"年"+pick.m+"月のみんな";
-  var cur=powerRows(list,vs);
+  var cur=powerRows(list,vs,pick);
   if(!cur.length){
     $("#stfSum").innerHTML=""; $("#stfNote").textContent="";
     $("#stfList").innerHTML='<div class="empty">この月はまだ記録がありません。</div>';
     return;
   }
-  var tV=0,tB=0,tA=0,tC=0;
-  cur.forEach(function(r){ tV+=r.vis; tB+=r.buy; tA+=r.amt; tC+=r.cost });
+  var tV=0,tB=0,tA=0,tC=0,tM=0,tQ=0;
+  cur.forEach(function(r){ tV+=r.vis; tB+=r.buy; tA+=r.amt; tC+=r.cost;
+    tM+=(r.min||0); tQ+=(r.qty||0) });
   $("#stfSum").innerHTML=
+    '<div><div class="k">働いた時間</div><div class="v">'+(tM?Math.round(tM/60)+'<small>時間</small>':'—')+'</div></div>'+
+    '<div><div class="k">点/時間</div><div class="v">'+
+      (tM?(Math.round(tQ/(tM/60)*10)/10):'—')+'</div></div>'+
+    '<div><div class="k">売上</div><div class="v">'+yen(tA)+'</div></div>'+
     '<div><div class="k">来店</div><div class="v">'+tV+'</div></div>'+
-    '<div><div class="k">購入</div><div class="v">'+tB+'</div></div>'+
-    '<div><div class="k">購買率</div><div class="v">'+pct(tB,tV)+'</div></div>'+
-    '<div><div class="k">売上</div><div class="v">'+yen(tA)+'</div></div>';
+    '<div><div class="k">購買率</div><div class="v">'+pct(tB,tV)+'</div></div>';
 
   var pk=prevOf(pick), has=inRange(pk);
-  var prev=has?powerRows(monthRows(pk),monthVisits(pk)):null;
+  var prev=has?powerRows(monthRows(pk),monthVisits(pk),pk):null;
   if(prev&&!prev.length) prev=null;
-  $("#stfNote").innerHTML='スコアは<b>みんなの中での位置</b>です。50がまん中、100がいちばん。'+
+  $("#stfNote").innerHTML='<b>並びと右の大きい数字は「時間あたりの販売点数・平均比」</b>です（2026-12-13から）。'+
+    '働いた時間は<a href="../cost/#labor">人件費</a>の記録（シフトから自動で入るもの）を使います。'+
+    '「平均比」は<b>同じ曜日区分・同じ時間帯に立っていた人の平均を100</b>としたものなので、'+
+    'ひまな時間帯に入った人が不利になりません。<br>'+
+    'スコアは<b>みんなの中での位置</b>です。50がまん中、100がいちばん。'+
     'スタッフの画面に出ているものと同じ数字です。'+
     (prev?'丸いしるしは<b>'+pk.m+'月とくらべた増え方</b>です。':'')+'<br>'+
     '高単価のラインは '+hiLine().toLocaleString("ja-JP")+'円（<a href="../settings/#reg">設定 → レジ</a>で変えられます）。';
 
   var AX=Power.AXES;
   /* 総合スコアの高い順に並べる */
+  /* 2026-12-13 竹本さんの指示：1番のKPIは「働いた時間あたりの販売数」。
+     並びもそれに合わせる。働いた時間の記録が無い人は下に置く。 */
   var order=cur.map(function(r){
     var sc=Power.axisScores(cur,r.name);
-    return {r:r, sc:sc, tot:Power.totalScore(sc)};
+    return {r:r, sc:sc, tot:Power.totalScore(sc), hx:Power.hourIndex(r)};
   }).sort(function(a,b){
-    return (b.tot||0)-(a.tot||0) || b.r.amt-a.r.amt || a.r.name.localeCompare(b.r.name,"ja");
+    if((a.hx===null)!==(b.hx===null)) return a.hx===null?1:-1;
+    return (b.hx||0)-(a.hx||0) || (b.tot||0)-(a.tot||0) ||
+           b.r.amt-a.r.amt || a.r.name.localeCompare(b.r.name,"ja");
   });
 
   $("#stfList").innerHTML=order.map(function(x,i){
     var r=x.r, sc=x.sc, pos=i+1;
+    /* 右の大きい数字は「平均比」。並び順と同じものにしておく（2026-12-13） */
     var d1="";
-    if(prev&&x.tot!==null&&prev.some(function(q){ return q.name===r.name })){
-      var pt=Power.totalScore(Power.axisScores(prev,r.name));
-      if(pt!==null){
-        var d=x.tot-pt;
+    if(prev&&x.hx!==null){
+      var pr=null; prev.forEach(function(q){ if(q.name===r.name) pr=q });
+      var ph=pr?Power.hourIndex(pr):null;
+      if(ph!==null){
+        var d=Math.round(x.hx*100)-Math.round(ph*100);
         d1='<span class="dl '+(d>0?"up":d<0?"dn":"")+'">'+
            (d>0?"＋":d<0?"−":"±")+Math.abs(d)+'</span>';
       }
@@ -1502,8 +1533,13 @@ function renderStaff(){
     return '<div class="stf" data-s="'+esc(r.name)+'" aria-expanded="false">'+
       '<div class="sh"><span class="rk'+(pos<=3?" t"+pos:"")+'">'+pos+'</span>'+
       '<span class="nm">'+esc(r.name)+'</span>'+d1+
-      '<span class="sc">'+(x.tot===null?"—":x.tot)+'<small> /100</small></span></div>'+
-      '<div class="sb">'+yen(r.amt)+'　粗利 '+yen(r.amt-r.cost)+'　購買率 '+pct(r.buy,r.vis)+'</div>'+
+      '<span class="sc">'+(x.hx===null?"—":Math.round(x.hx*100))+'<small>%</small></span></div>'+
+      '<div class="sb">'+
+        (r.min>0
+          ? '<b>'+(Math.round(Power.perHour(r)*10)/10)+'点/時</b>・'+Power.hm(r.min)+'　'
+          : '<b>働いた時間の記録なし</b>　')+
+        yen(r.amt)+'　粗利 '+yen(r.amt-r.cost)+'　6つの力 '+
+        (x.tot===null?"—":x.tot)+'/100　購買率 '+pct(r.buy,r.vis)+'</div>'+
       '<div class="sbars">'+bb+'</div>'+
       '<div class="sdet" hidden>'+staffDet(r,sc,cur)+'</div></div>';
   }).join("");

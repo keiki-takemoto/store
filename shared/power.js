@@ -2,7 +2,16 @@
    ここにまとめてある。直したら、もうひとつのアプリの shared/power.js にも同じものを置くこと。
 
    どちらも同じ形の行を渡す：
-   {name, vis, buy, qty, hiqty, visA:{west,asia,jp}, buyA:{west,asia,jp}, cats:{種類:点数}} */
+   {name, vis, buy, qty, hiqty, visA:{west,asia,jp}, buyA:{west,asia,jp}, cats:{種類:点数},
+    min, exq, exb}
+   min … その期間に働いた分数（人件費の記録から）
+   exq/exb … その人が立っていた時間帯に、お店の平均どおりなら売れたはずの点数・件数
+
+   2026-12-13 竹本さんの指示で「時間力」を足した。
+   来店数は自己申告なので、少なく打つほど販売力（お買い上げ÷来店）が上がってしまう。
+   働いた時間はシフトから自動で入る人件費の記録なので、本人には盛れない。
+   ひまな時間帯に入った人が損しないよう、同じ曜日区分・同じ時間帯の
+   お店の平均を100とした指数でくらべる。 */
 (function (root) {
   "use strict";
   function esc(s){
@@ -11,7 +20,22 @@
     });
   }
 
+  /* 時間あたりの点数。exq（お店の平均どおりなら売れたはずの数）とくらべる */
+  function perHour(r){ return (r && r.min > 0) ? r.qty / (r.min / 60) : null }
+  function perHourBuy(r){ return (r && r.min > 0) ? r.buy / (r.min / 60) : null }
+  function hourIndex(r){ return (r && r.min > 0 && r.exq > 0) ? r.qty / r.exq : null }
+  function hourIndexBuy(r){ return (r && r.min > 0 && r.exb > 0) ? r.buy / r.exb : null }
+  function hm(min){
+    var h = Math.floor((min||0)/60), m = Math.round((min||0)%60);
+    return h + "時間" + (m ? m + "分" : "");
+  }
+
   var AXES=[
+    {k:"time", nm:"時間力", ds:"1時間あたりに売った点数",
+      v:function(r){ return hourIndex(r) },
+      tx:function(r){ var v=perHour(r); return v===null?"—":(Math.round(v*10)/10)+"点/時" },
+      av:function(x){ return Math.round(x*100)+"%" },
+      tip:"手のあいた時間に、棚の前のお客さまへ声をかけてみましょう。"},
     {k:"sell", nm:"販売力", ds:"来たお客さまが買ってくれた割合",
       v:function(r){ return r.vis?r.buy/r.vis:null },
       tx:function(r){ return (r.vis?Math.round(r.buy/r.vis*100):0)+"%" },
@@ -98,12 +122,69 @@
       lab+='<text class="ax" x="'+q[0].toFixed(1)+'" y="'+(q[1]+4).toFixed(1)+
            '" text-anchor="'+an+'">'+esc(a.nm)+'</text>';
     });
-    return '<svg class="radar" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="5つの力">'+
+    return '<svg class="radar" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="はたらきの図">'+
       g+'<path class="area" d="'+d+'Z"/>'+dots+lab+'</svg>';
+  }
+
+  /* 置き場所の power_board と同じ計算を、店長の端末でもやる（2026-12-13）。
+     スタッフ用アプリは SQL が計算したものを受け取るが、店長の集計は手元の帳簿で出す。
+     どちらかを直したら、もう片方も同じに直すこと。
+       labors : [{name:"レジで出る名前", day:"2026-12-05", start:"09:10", end:"13:00"}]
+       sales  : [{staff:"レジで出る名前", at:"ISOの時刻", qty:点数}]   1件＝1会計
+     rows に min（働いた分数）・exq・exb（お店の平均どおりなら売れたはずの数）を入れる。 */
+  function toMin(s){
+    var m=/^(\d{1,2}):(\d{2})$/.exec(String(s||""));
+    return m ? (+m[1])*60 + (+m[2]) : null;
+  }
+  function wkOf(d){ var g=d.getDay(); return (g===0||g===6) ? 1 : 0 }   /* 土日かどうか */
+  function dayOf(s){
+    var m=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(s||""));
+    return m ? new Date(+m[1], +m[2]-1, +m[3]) : null;
+  }
+  function applyHours(rows, labors, sales){
+    var slot={}, mins={};                       /* "土日か|時" → {人:分} */
+    (labors||[]).forEach(function(L){
+      var d=dayOf(L.day), a=toMin(L.start), b=toMin(L.end), nm=L.name;
+      if(!d||a===null||b===null||b<=a||!nm) return;
+      for(var h=0; h<24; h++){
+        var v=Math.min(b,(h+1)*60)-Math.max(a,h*60);
+        if(v<=0) continue;
+        var k=wkOf(d)+"|"+h;
+        (slot[k]=slot[k]||{})[nm]=(slot[k][nm]||0)+v;
+        mins[nm]=(mins[nm]||0)+v;
+      }
+    });
+    var sq={}, sb={};
+    (sales||[]).forEach(function(x){
+      var t=x.at?new Date(x.at):null;
+      if(!t||isNaN(t.getTime())) return;
+      var k=wkOf(t)+"|"+t.getHours();
+      sq[k]=(sq[k]||0)+(Number(x.qty)||0);
+      sb[k]=(sb[k]||0)+1;
+    });
+    var ex={};
+    Object.keys(slot).forEach(function(k){
+      var o=slot[k], hrs=0, n;
+      for(n in o) hrs+=o[n]/60;
+      if(!hrs) return;
+      var rq=(sq[k]||0)/hrs, rb=(sb[k]||0)/hrs;
+      for(n in o){
+        var e=ex[n]||(ex[n]={q:0,b:0});
+        e.q+=(o[n]/60)*rq; e.b+=(o[n]/60)*rb;
+      }
+    });
+    (rows||[]).forEach(function(r){
+      r.min=mins[r.name]||0;
+      r.exq=(ex[r.name]||{}).q||0;
+      r.exb=(ex[r.name]||{}).b||0;
+    });
+    return rows;
   }
 
   root.Power = {
     AXES: AXES,
+    perHour: perHour, perHourBuy: perHourBuy, applyHours: applyHours,
+    hourIndex: hourIndex, hourIndexBuy: hourIndexBuy, hm: hm,
     catKinds: catKinds,
     axisScores: axisScores,
     totalScore: totalScore,

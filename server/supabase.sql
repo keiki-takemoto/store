@@ -1180,8 +1180,69 @@ begin
        and (v_from is null or (s.at at time zone 'Asia/Tokyo')::date >= v_from)
        and (v_to   is null or (s.at at time zone 'Asia/Tokyo')::date <= v_to)
      group by 1,2
+  ), lab as (
+    -- 2026-12-13 竹本さんの指示：来店数は自己申告でウソがつけるので、
+    -- 「働いた時間あたりに売った数」を1番のKPIにする。
+    -- 働いた時間は人件費の記録（シフトから自動で入る）。本人には盛れない。
+    -- 名前は人件費側が「名簿の名前」、レジ側が「表示名」なので、名簿でつなぎ直す。
+    -- 日付は text のまま端をくらべる（おかしな値が1件でもあると
+    --   ::date でこの関数ごと落ちるため。to_date は落ちない）
+    select coalesce(nullif(btrim(st.disp),''), st.name, b.data->>'name') as staff,
+           to_date(b.day, 'YYYY-MM-DD') as d,
+           (split_part(b.data->>'start',':',1))::int*60
+             + (split_part(b.data->>'start',':',2))::int as sm,
+           (split_part(b.data->>'end',':',1))::int*60
+             + (split_part(b.data->>'end',':',2))::int as em
+      from store_books b
+      left join store_staff st on st.name = b.data->>'name'
+     where b.kind = 'labor' and not b.deleted
+       and b.day ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+       and coalesce(b.data->>'start','') ~ '^[0-9]{1,2}:[0-9]{2}$'
+       and coalesce(b.data->>'end','')   ~ '^[0-9]{1,2}:[0-9]{2}$'
+       and (v_from is null or b.day >= to_char(v_from, 'YYYY-MM-DD'))
+       and (v_to   is null or b.day <= to_char(v_to,   'YYYY-MM-DD'))
+  ), slot as (
+    -- 働いた時間を1時間ごとのコマに割る（9:10〜13:00 なら 9時に50分、10〜12時に60分ずつ…）
+    select l.staff,
+           (extract(dow from l.d)::int in (0,6)) as wk,   -- 土日かどうか
+           g.h,
+           greatest(0, least(l.em, (g.h+1)*60) - greatest(l.sm, g.h*60))::numeric as mins
+      from lab l cross join generate_series(0,23) as g(h)
+     where l.em > l.sm and coalesce(nullif(l.staff,''),'') <> ''
+  ), slot2 as (
+    select staff, wk, h, sum(mins) as mins from slot where mins > 0 group by 1,2,3
+  ), salh as (
+    select s.staff,
+           (extract(dow from (s.at at time zone 'Asia/Tokyo'))::int in (0,6)) as wk,
+           extract(hour from (s.at at time zone 'Asia/Tokyo'))::int as h,
+           count(*)::numeric as buy, coalesce(sum(s.qty),0)::numeric as qty
+      from store_sales s
+     where s.voided = false
+       and (v_from is null or (s.at at time zone 'Asia/Tokyo')::date >= v_from)
+       and (v_to   is null or (s.at at time zone 'Asia/Tokyo')::date <= v_to)
+     group by 1,2,3
+  ), base as (
+    -- その曜日区分・その時間帯に、お店ぜんぶで売れた数
+    select wk, h, sum(qty) as qty, sum(buy) as buy from salh group by 1,2
+  ), bhr as (
+    -- 同じコマに、お店ぜんぶで何人時ぶん立っていたか
+    select wk, h, sum(mins)/60.0 as hrs from slot2 group by 1,2
+  ), rate as (
+    -- お店の平均「1人時あたり何点・何件」。ひまな時間帯はここが小さくなる
+    select b.wk, b.h,
+           case when coalesce(hr.hrs,0) > 0 then b.qty/hr.hrs end as rq,
+           case when coalesce(hr.hrs,0) > 0 then b.buy/hr.hrs end as rb
+      from base b left join bhr hr on hr.wk = b.wk and hr.h = b.h
+  ), ex as (
+    -- その人が立っていたコマで、お店の平均どおりなら何点・何件売れたはずか
+    select s.staff,
+           sum(s.mins)::int as mins,
+           sum(s.mins/60.0 * coalesce(r.rq,0)) as exq,
+           sum(s.mins/60.0 * coalesce(r.rb,0)) as exb
+      from slot2 s left join rate r on r.wk = s.wk and r.h = s.h
+     group by 1
   ), who as (
-    select staff from vis union select staff from sal
+    select staff from vis union select staff from sal union select staff from ex
   )
   select coalesce(jsonb_agg(jsonb_build_object(
            'name', w.staff,
@@ -1198,7 +1259,11 @@ begin
              'asia', coalesce((select buy from sal a where a.staff=w.staff and a.area='asia'), 0),
              'jp',   coalesce((select buy from sal a where a.staff=w.staff and a.area='jp'),   0)),
            'cats', coalesce((select jsonb_object_agg(c.cat, c.q) from cts c where c.staff = w.staff),
-                            '{}'::jsonb)
+                            '{}'::jsonb),
+           -- min  … 働いた分数   exq/exb … お店の平均どおりなら売れたはずの点数・件数
+           'min',  coalesce((select mins from ex e where e.staff = w.staff), 0),
+           'exq',  round(coalesce((select exq from ex e where e.staff = w.staff), 0)::numeric, 2),
+           'exb',  round(coalesce((select exb from ex e where e.staff = w.staff), 0)::numeric, 2)
          ) order by w.staff), '[]'::jsonb)
     into v_rows
     from who w
