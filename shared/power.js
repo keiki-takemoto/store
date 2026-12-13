@@ -129,7 +129,9 @@
   /* 置き場所の power_board と同じ計算を、店長の端末でもやる（2026-12-13）。
      スタッフ用アプリは SQL が計算したものを受け取るが、店長の集計は手元の帳簿で出す。
      どちらかを直したら、もう片方も同じに直すこと。
-       labors : [{name:"レジで出る名前", day:"2026-12-05", start:"09:10", end:"13:00"}]
+       labors : [{name:"レジで出る名前", day:"2026-12-05", start:"09:10", end:"13:00", rest:45}]
+                rest は休憩の分数。何時に休んだかは持っていないので、
+                コマごとに同じ割合で薄めて引く（2026-12-13）
        sales  : [{staff:"レジで出る名前", at:"ISOの時刻", qty:点数}]   1件＝1会計
      rows に min（働いた分数）・exq・exb（お店の平均どおりなら売れたはずの数）を入れる。 */
   function toMin(s){
@@ -146,8 +148,11 @@
     (labors||[]).forEach(function(L){
       var d=dayOf(L.day), a=toMin(L.start), b=toMin(L.end), nm=L.name;
       if(!d||a===null||b===null||b<=a||!nm) return;
+      var sp=b-a, rs=Math.min(Math.max(0,Math.floor(Number(L.rest)||0)), sp);
+      var f=(sp-rs)/sp;                      /* 休憩のぶんだけコマを薄める */
+      if(f<=0) return;
       for(var h=0; h<24; h++){
-        var v=Math.min(b,(h+1)*60)-Math.max(a,h*60);
+        var v=(Math.min(b,(h+1)*60)-Math.max(a,h*60))*f;
         if(v<=0) continue;
         var k=wkOf(d)+"|"+h;
         (slot[k]=slot[k]||{})[nm]=(slot[k][nm]||0)+v;
@@ -174,7 +179,7 @@
       }
     });
     (rows||[]).forEach(function(r){
-      r.min=mins[r.name]||0;
+      r.min=Math.round(mins[r.name]||0);
       r.exq=(ex[r.name]||{}).q||0;
       r.exb=(ex[r.name]||{}).b||0;
     });

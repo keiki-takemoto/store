@@ -109,6 +109,9 @@ input:focus,select:focus{outline:2px solid var(--accent);outline-offset:1px}
 .lr-sub{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:7px;font-size:12.5px;color:var(--ink-3)}
 .lr-sub input[type=time]{width:110px;padding:6px 8px;font-family:var(--mono)}
 .lr-sub input[type=number]{width:84px;padding:6px 8px;text-align:right;font-family:var(--mono)}
+.lr-sub .qr{border:1px solid var(--line-2);background:var(--surface);border-radius:7px;
+  padding:5px 9px;margin-left:4px;font-size:12px;font-family:var(--mono);cursor:pointer;color:var(--ink-2)}
+.lr-sub .qr:active{transform:translateY(1px)}
 .fg{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
 .lr-note{font-size:11.5px;color:var(--ink-3);margin-top:5px}
 .lr-note.warn{color:var(--warn);font-weight:600}
@@ -300,6 +303,9 @@ table.sum tr.tot td{font-weight:700;border-bottom:none}
         <button class="back" id="lToday" hidden>今日に戻る</button>
         <div id="lList"></div>
         <p class="note">始まりと終わりの時刻を入れると、<b>名簿の時給 × 働いた時間</b>でお給料を出します。交通費はそのまま足します。<br>
+          <b>休憩は分で入れてください</b>（よく使う <b>45</b>・<b>60</b> のボタンもあります。もう一度押すと消えます）。
+          休憩を引いたあとの<b>実働</b>でお給料を出します。自動では入りません。
+          <b>拘束が6時間を超えたら45分、8時間を超えたら60分</b>の休憩が法律で要るので、足りないときは赤で知らせます。<br>
           日をまたぐときは、そのまま終わりを入れてください（例：18:00〜1:00 は7時間）。<br>
           時刻を両方消すと、その日の記録は消えます。時給はシフト管理と同じ名簿（<a href="../settings/">設定 → スタッフ</a>）のものを使います。<br>
           入れた時点の時給を一緒に残すので、あとで時給を変えても、過去の分は変わりません。</p>
@@ -796,9 +802,14 @@ function rowNote(p){
   var wage=(r&&typeof r.wage==="number")?r.wage:(s&&typeof s.wage==="number"?s.wage:null);
   if(wage==null) return {cls:"warn",text:"時給が名簿に入っていません（設定 → スタッフで入れてください）"};
   if(!r) return {cls:"",text:"時給 "+wage.toLocaleString()+"円"};
-  var min=Books.minutes(r);
+  var min=Books.minutes(r), rs=Books.rest(r);
   var t=(min?hm(min)+" × ":"")+"時給 "+wage.toLocaleString()+"円";
+  if(rs) t+="（拘束 "+hm(Books.span(r))+" − 休憩 "+rs+"分）";
   if(Number(r.fare)) t+=" ＋ 交通費 "+Number(r.fare).toLocaleString()+"円";
+  /* 労働基準法34条。足りないときだけ知らせる（勝手には引かない） */
+  var sh=Books.restShort(r);
+  if(sh) return {cls:"warn", text:t+"／休憩があと "+sh+"分 要ります（"+
+    (Books.span(r)>8*60?"拘束8時間超は60分":"拘束6時間超は45分")+"）"};
   return {cls:"",text:t};
 }
 function lrHTML(p){
@@ -810,6 +821,9 @@ function lrHTML(p){
     '<div class="lr-sub">'+
       '<input type="time" data-f="start" value="'+esc(r?r.start||"":"")+'" aria-label="始まり" step="300"> 〜 '+
       '<input type="time" data-f="end" value="'+esc(r?r.end||"":"")+'" aria-label="終わり" step="300">'+
+      '<span class="fg">休憩 <input type="number" data-f="rest" min="0" max="720" step="5" inputmode="numeric" placeholder="0" value="'+(r&&Number(r.rest)?r.rest:"")+'"> 分'+
+        '<button type="button" class="qr" data-rest="45">45</button>'+
+        '<button type="button" class="qr" data-rest="60">60</button></span>'+
       '<span class="fg">交通費 <input type="number" data-f="fare" min="0" step="10" inputmode="numeric" placeholder="0" value="'+(r&&Number(r.fare)?r.fare:"")+'"> 円</span>'+
       (st&&!r?'<button class="btn sm fill" data-fill="'+esc(st.start+"|"+st.end)+'">シフトの時刻を入れる</button>':"")+
     '</div>'+
@@ -854,9 +868,11 @@ function saveRow(row){
   var sid=row.dataset.sid;
   var start=row.querySelector('[data-f="start"]').value, end=row.querySelector('[data-f="end"]').value;
   var fare=parseInt(row.querySelector('[data-f="fare"]').value,10); if(isNaN(fare)||fare<0) fare=0;
+  var rest=parseInt(row.querySelector('[data-f="rest"]').value,10);
+  if(isNaN(rest)||rest<0) rest=0; if(rest>720) rest=720;
   var cur=laborRowsOf(lday).filter(function(r){ return r.sid===sid })[0];
   var note=row.querySelector(".lr-note");
-  if(!start&&!end&&!fare){
+  if(!start&&!end&&!fare&&!rest){
     if(cur){ selfEdit=true; Books.remove(cur.id); selfEdit=false }
     refreshRow(row,null); return;
   }
@@ -867,6 +883,7 @@ function saveRow(row){
   var s=staffById(sid);
   var wage=(cur&&typeof cur.wage==="number")?cur.wage:(s&&typeof s.wage==="number"?s.wage:null);
   var r={kind:"labor",day:lday,sid:sid,name:s?s.name:(cur?cur.name:""),start:start,end:end,fare:fare};
+  if(rest>0) r.rest=rest;
   if(wage!=null) r.wage=wage;
   if(cur) r.id=cur.id;
   selfEdit=true; var saved=Books.put(r); selfEdit=false;
@@ -886,6 +903,13 @@ $("#lList").addEventListener("change",function(e){
   var row=e.target.closest(".lr"); if(row) saveRow(row);
 });
 $("#lList").addEventListener("click",function(e){
+  var q=e.target.closest("[data-rest]");
+  if(q){
+    var ri=q.closest(".lr").querySelector('[data-f="rest"]');
+    ri.value=(String(ri.value)===q.dataset.rest)?"":q.dataset.rest;   /* もう一度押すと消える */
+    saveRow(q.closest(".lr"));
+    return;
+  }
   var b=e.target.closest("[data-fill]"); if(!b) return;
   var row=b.closest(".lr"), t=b.dataset.fill.split("|");
   row.querySelector('[data-f="start"]').value=t[0]; row.querySelector('[data-f="end"]').value=t[1];

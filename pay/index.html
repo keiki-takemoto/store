@@ -139,11 +139,11 @@ function laborOf(s,month){
   });
 }
 function calc(s,month){
-  var rows=laborOf(s,month), byW={}, days={}, min=0, fare=0, fdays=0;
+  var rows=laborOf(s,month), byW={}, days={}, min=0, rest=0, fare=0, fdays=0;
   rows.forEach(function(r){
     var w=Number(r.wage)||0, m=Books.minutes(r);
     (byW[w]=byW[w]||{min:0,amt:0}); byW[w].min+=m; byW[w].amt+=Books.pay(r);
-    days[r.day]=1; min+=m;
+    days[r.day]=1; min+=m; rest+=Books.rest(r);
     var f=Number(r.fare)||0; if(f){ fare+=f; fdays++ }
   });
   var ws=Object.keys(byW).map(Number).sort(function(a,b){return a-b});
@@ -152,7 +152,7 @@ function calc(s,month){
             ds:"時給 "+w.toLocaleString()+"円 × "+Payslip.hm(byW[w].min)};
   });
   if(fare) pay.push({nm:"通勤手当", amt:fare, free:1, ds:fdays+"日分"});
-  return {pay:pay, days:Object.keys(days).length, min:min, wages:ws, n:rows.length};
+  return {pay:pay, days:Object.keys(days).length, min:min, rest:rest, wages:ws, n:rows.length};
 }
 
 /* 入力欄の値（下書き → 置き場所の明細 → 前の月の明細 の順） */

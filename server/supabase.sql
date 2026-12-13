@@ -1192,7 +1192,11 @@ begin
            (split_part(b.data->>'start',':',1))::int*60
              + (split_part(b.data->>'start',':',2))::int as sm,
            (split_part(b.data->>'end',':',1))::int*60
-             + (split_part(b.data->>'end',':',2))::int as em
+             + (split_part(b.data->>'end',':',2))::int as em,
+           -- 休憩の分（2026-12-13）。何時に休んだかは持っていないので、
+           -- あとでコマごとに同じ割合で薄めて引く
+           case when coalesce(b.data->>'rest','') ~ '^[0-9]+$'
+                then (b.data->>'rest')::numeric else 0 end as rs
       from store_books b
       left join store_staff st on st.name = b.data->>'name'
      where b.kind = 'labor' and not b.deleted
@@ -1203,10 +1207,13 @@ begin
        and (v_to   is null or b.day <= to_char(v_to,   'YYYY-MM-DD'))
   ), slot as (
     -- 働いた時間を1時間ごとのコマに割る（9:10〜13:00 なら 9時に50分、10〜12時に60分ずつ…）
+    -- 休憩があれば、その割合だけコマを薄める（実働ぶんだけ数える）
     select l.staff,
            (extract(dow from l.d)::int in (0,6)) as wk,   -- 土日かどうか
            g.h,
-           greatest(0, least(l.em, (g.h+1)*60) - greatest(l.sm, g.h*60))::numeric as mins
+           greatest(0, least(l.em, (g.h+1)*60) - greatest(l.sm, g.h*60))::numeric
+             * ((l.em - l.sm) - least(l.rs, (l.em - l.sm)))::numeric
+             / nullif(l.em - l.sm, 0) as mins
       from lab l cross join generate_series(0,23) as g(h)
      where l.em > l.sm and coalesce(nullif(l.staff,''),'') <> ''
   ), slot2 as (
@@ -1236,7 +1243,7 @@ begin
   ), ex as (
     -- その人が立っていたコマで、お店の平均どおりなら何点・何件売れたはずか
     select s.staff,
-           sum(s.mins)::int as mins,
+           round(sum(s.mins))::int as mins,
            sum(s.mins/60.0 * coalesce(r.rq,0)) as exq,
            sum(s.mins/60.0 * coalesce(r.rb,0)) as exb
       from slot2 s left join rate r on r.wk = s.wk and r.h = s.h

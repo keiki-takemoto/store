@@ -1422,7 +1422,8 @@ function laborsOf(mk){
   });
   return Books.inPeriod("labor", monthPre(mk)).map(function(r){
     var n=String(r.name||"").trim();
-    return {name:(disp[n]||n||"（担当なし）"), day:r.day, start:r.start, end:r.end};
+    return {name:(disp[n]||n||"（担当なし）"), day:r.day, start:r.start, end:r.end,
+            rest:(window.Books?Books.rest(r):0)};
   }).filter(function(r){ return r.start&&r.end });
 }
 function powerRows(sales,vis,mk){

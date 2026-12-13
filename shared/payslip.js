@@ -12,7 +12,8 @@
    明細の中身 data（store_payslips.data）
      {v:1, shop:"ZIPANG", addr:"住所・電話", month:"2026-12", name:"竹本",
       payday:"2026-12-25",              支給日（空なら出さない）
-      days:12, min:2880, wages:[1100],  出勤日数・働いた分（分）・時給
+      days:12, min:2880, rest:540, wages:[1100],  出勤日数・実働の分・休憩の分・時給
+     min は休憩を引いたあとの実働（2026-12-13）
       pay:[{nm:"基本給", amt:52800, ds:"1,100円 × 48:00"}, {nm:"通勤手当", amt:3600, free:1}],
                                         支給。free:1 は所得税のかからないもの（通勤手当）
       ded:[{nm:"健康保険", amt:0}, …],  控除（並びは店長の画面の DED のとおり）
@@ -53,7 +54,8 @@
     var known = { "健康保険": 1, "介護保険": 1, "厚生年金": 1, "雇用保険": 1, "所得税": 1, "住民税": 1, "その他": 1 };
     var ws = (d.wages && d.wages.length) ? d.wages : [];
     var kin = [["出勤日数", n(d.days) + " 日"], ["労働時間", hm(d.min)],
-      ["時給", ws.length ? ws.map(function (w) { return yen(w) }).join(" / ") + " 円" : ""], ["", ""], ["", ""]];
+      ["休憩時間", n(d.rest) ? hm(d.rest) : "0:00"],
+      ["時給", ws.length ? ws.map(function (w) { return yen(w) }).join(" / ") + " 円" : ""], ["", ""]];
     var shi = [];
     (d.pay || []).forEach(function (x) {
       if (x.free) return;

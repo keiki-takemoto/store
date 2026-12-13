@@ -9,7 +9,9 @@
      fix   … 固定費  {id, kind:"fix",   day:"",           name, amount, pay, memo}
            売上の割合で払うもの（家賃の歩合など。2026-12-03）は
            {…, mode:"rate", rate:10（%）, exc:1（歴博委託商品の売上は除く）}。amount は使わない
-     labor … 人件費  {id, kind:"labor", day:"2026-10-15", sid, name, start:"17:00", end:"22:30", wage, fare}
+     labor … 人件費  {id, kind:"labor", day:"2026-10-15", sid, name, start:"17:00", end:"22:30", wage, fare, rest}
+           rest は休憩の分数（2026-12-13）。お給料は 実働＝（終わり−始まり）−休憩 で出す。
+           自動では入れない（竹本さんの指示）。店長が手で入れる。
            wage は入力した時点の時給。あとで名簿の時給を変えても過去の月は変わらない。
            auto:1 はシフトから自動で入れたもの（shared/laborauto.js）。
      slip  … 納品書の控え {id, kind:"slip", day, name, photo:1}。名前と写真だけ。経費にも収支表にも入らない（2026-12-05）
@@ -76,13 +78,31 @@
     var m = /^(\d{1,2}):(\d{2})$/.exec(String(t || ""));
     return m ? (+m[1]) * 60 + (+m[2]) : null;
   }
-  /* 働いた分（分）。終わりが始まりより前なら日をまたいだとみなす（例 18:00〜1:00） */
-  function minutes(r) {
+  /* 拘束の分（始まり〜終わり）。終わりが始まりより前なら日をまたいだとみなす（例 18:00〜1:00） */
+  function span(r) {
     var a = toMin(r.start), b = toMin(r.end);
     if (a == null || b == null) return 0;
     if (b <= a) b += 24 * 60;
     return b - a;
   }
+  /* 休憩の分（2026-12-13）。拘束より長くは取れない */
+  function rest(r) {
+    var v = Math.floor(Number(r && r.rest) || 0);
+    if (!(v > 0)) return 0;
+    return Math.min(v, span(r));
+  }
+  /* 実働の分。お給料も収支表も「はたらきの図」も、ぜんぶこれを使う */
+  function minutes(r) { return Math.max(0, span(r) - rest(r)) }
+
+  /* 労働基準法34条：拘束が6時間を超えたら45分、8時間を超えたら60分の休憩が要る。
+     足りないときに店長へ知らせるためだけに使う（勝手に引いたりはしない）。 */
+  function restNeed(r) {
+    var sp = span(r);
+    if (sp > 8 * 60) return 60;
+    if (sp > 6 * 60) return 45;
+    return 0;
+  }
+  function restShort(r) { return Math.max(0, restNeed(r) - rest(r)) }
   function pay(r) {   /* お給料（交通費は別） */
     var w = Number(r.wage) || 0;
     return Math.round(minutes(r) / 60 * w);
@@ -172,7 +192,8 @@
 
   root.Books = {
     rows: rows, inPeriod: inPeriod, put: put, remove: remove,
-    minutes: minutes, pay: pay, laborCost: laborCost, toMin: toMin,
+    minutes: minutes, span: span, rest: rest, restNeed: restNeed, restShort: restShort,
+    pay: pay, laborCost: laborCost, toMin: toMin,
     isRate: isRate, fixAmount: fixAmount,
     staff: function () { var s = shift().staff; return Array.isArray(s) ? s : [] },
     shiftMonths: function () { var m = shift().months; return (m && typeof m === "object") ? m : {} },
