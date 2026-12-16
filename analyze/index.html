@@ -371,8 +371,9 @@ h4.sub{font-size:12px;color:var(--ink-3);font-weight:600;margin:16px 0 8px;lette
           <span class="sw">金額で見る<button type="button" id="aiSw" aria-pressed="false" aria-label="金額で見る"></button></span>
         </div>
         <div id="aiBox"></div>
-        <p class="note">お会計のときにレジで選んだ<b>区分</b>ごとに、売れた商品を並べています。
-          区分を選ばずにしたお会計は、ここには入りません。<br>
+        <p class="note">一番上の<b>全体</b>は、お店で売れたものぜんぶです（区分を選ばなかったお会計もふくみます）。<br>
+          その下は、お会計のときにレジで選んだ<b>区分</b>ごとに、売れた商品を並べています。
+          区分を選ばずにしたお会計は、区分ごとの方には入りません。<br>
           <b>「この区分で特に」</b>は、お店ぜんぶでの売れ方とくらべて、
           その区分でよく売れている商品です。仕入れや置き場所を決めるのに使ってください。</p>
       </div></div>
@@ -814,15 +815,21 @@ $("#aiSw").addEventListener("click",function(){
 function renderAreaItems(){
   var AR=(window.Sync&&Sync.AREAS)||[];
   var by={}, all={}, tot={}, allQty=0;
+  /* 2026-12-16 竹本さんの指示：区分を選ばなかったお会計もふくめた「全体」を一番上に出す */
+  var allM={}, allT={qty:0, amt:0, n:0};
   AR.forEach(function(a){ by[a.k]={}; tot[a.k]={qty:0, amt:0, n:0} });
 
   ok().forEach(function(s){
     var m=by[s.area];
+    allT.n++;
     (s.lines||[]).forEach(function(l){
       var id=l.id||l.name, q=Number(l.qty)||0, a=(Number(l.price)||0)*q;
       allQty+=q;
       if(!all[id]) all[id]=0;
       all[id]+=q;
+      if(!allM[id]) allM[id]={no:l.no||"", name:l.name||"（名前なし）", qty:0, amt:0};
+      allM[id].qty+=q; allM[id].amt+=a;
+      allT.qty+=q; allT.amt+=a;
       if(!m) return;
       if(!m[id]) m[id]={no:l.no||"", name:l.name||"（名前なし）", qty:0, amt:0};
       m[id].qty+=q; m[id].amt+=a;
@@ -832,7 +839,7 @@ function renderAreaItems(){
   });
 
   var any=AR.some(function(a){ return tot[a.k].qty>0 });
-  if(!any){
+  if(!any&&!allT.qty){
     $("#aiBox").innerHTML='<div class="stip">区分を選んだお会計がまだありません。<br>'+
       'レジでお会計のときに<b>お客さまの区分</b>（'+
       AR.map(function(a){ return esc(a.nm) }).join("・")+'）を選ぶと、ここに出ます。</div>';
@@ -844,16 +851,16 @@ function renderAreaItems(){
     a0.y+'年'+a0.m+'月〜'+a1.y+'年'+a1.m+'月（直近'+span+'か月）・'+
     (aiAmt?'金額':'売れた点数')+'の多い順</div>';
 
-  AR.forEach(function(a){
-    var m=by[a.k]||{}, t=tot[a.k];
+  [{k:"", nm:"全体", whole:true}].concat(AR).forEach(function(a){
+    var m=a.whole?allM:(by[a.k]||{}), t=a.whole?allT:tot[a.k];
     h+='<div class="ahd"><span class="an">'+esc(a.nm)+'</span>'+
        '<span class="as">'+t.n+'件・'+t.qty+'点・'+yen(t.amt)+'</span></div>';
     var list=Object.keys(m).map(function(id){
       var r=m[id];
-      /* その区分での売れ方が、お店ぜんぶより目立って多いか */
+      /* その区分での売れ方が、お店ぜんぶより目立って多いか（全体には付けない） */
       var mine=t.qty?r.qty/t.qty:0;
       var base=allQty?(all[id]||0)/allQty:0;
-      r.sp=(r.qty>=5&&base>0&&mine>=base*1.3);
+      r.sp=(!a.whole&&r.qty>=5&&base>0&&mine>=base*1.3);
       return r;
     }).sort(function(x,y){
       return aiAmt ? (y.amt-x.amt||y.qty-x.qty) : (y.qty-x.qty||y.amt-x.amt);
@@ -867,7 +874,7 @@ function renderAreaItems(){
         '<span class="vv">'+(aiAmt?yen(r.amt):r.qty+"点")+'</span>'+
         '<span class="g"><i style="width:'+(top?Math.round(v/top*100):0)+'%"></i></span>'+
         '<span class="sb">'+(aiAmt?(r.qty+"点"):yen(r.amt))+
-        '　この区分の '+(t.qty?Math.round(r.qty/t.qty*100):0)+'%</span>'+
+        '　'+(a.whole?'全体':'この区分')+'の '+(t.qty?Math.round(r.qty/t.qty*100):0)+'%</span>'+
         '</div>';
     }).join("")+'</div>';
     if(list.length>10) h+='<div class="lbl" style="margin-top:8px">ほかに '+(list.length-10)+' 種類</div>';
