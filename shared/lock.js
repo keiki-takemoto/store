@@ -11,7 +11,7 @@
  *  - 暗証番号は4〜8桁の数字。カウンターで何度も打つので、長い文字列にしない
  *  - 番号そのものは残さない。塩を混ぜて変換した値だけを置く
  *  - 開いた印は sessionStorage に置く。アプリを閉じれば鍵がかかる
- *  - 10分さわらなければ、また鍵がかかる
+ *  - 10分さわらなければ、また鍵がかかる（さわるたびに10分延びる）
  *  - 忘れたときは「管理用キー」で解ける（締め出されないように）
  */
 (function (root) {
@@ -221,9 +221,27 @@
   }
   /* 開いたまま置き去りにされたとき用。期限が切れたら、また出す */
   var watching = false;
+  /* 2026-12-16 竹本さんの指摘：操作している最中なのに、また番号を聞かれる。
+     前は「ページを開いてから10分」で切れていた（期限を延ばすのがページを開いたときだけだった）。
+     さわる・打つ・動かすたびに期限を延ばして、本当に「10分さわらなかったら」にする。
+     ただし、もう期限が切れたあとの一押しでは延ばさない（置き去りの端末を誰かが触って開くのを防ぐ）。 */
+  var lastTouch = 0;
+  function touched() {
+    var now = Date.now();
+    if (now - lastTouch < 5000) return;        /* 5秒に1回で十分 */
+    if (document.getElementById("__lk")) return;
+    var t = 0;
+    try { t = Number(sessionStorage.getItem(K_OPEN)) || 0 } catch (e) {}
+    if (!t || now > t) return;
+    lastTouch = now;
+    markOpen();
+  }
   function watch() {
     if (watching || !has()) return;
     watching = true;
+    ["pointerdown", "touchstart", "keydown", "input", "scroll", "wheel"].forEach(function (ev) {
+      try { window.addEventListener(ev, touched, { capture: true, passive: true }) } catch (e) {}
+    });
     setInterval(function () {
       if (document.visibilityState !== "visible") return;
       if (document.getElementById("__lk")) return;
