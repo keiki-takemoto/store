@@ -160,7 +160,41 @@
     });
   }
 
+  /* 通帳のような日ごとの表（2026-12-19 竹本さんの指示：合計だけだと分かりにくい）。
+     expected() の結果から、古い日から順に足した「袋の中の累計」を付けて、新しい日を上にして返す。
+     今日の分はレジの中なので入れない。売上の無い日は省くが、きのうだけは 0円でも出す。
+     いちばん上の行の cum は、かならず E.bag と同じになる。 */
+  function ledger(E) {
+    if (!E || !E.connected || E.none || !E.last) return [];
+    var by = E.byDay || {}, yest = addDays(E.today, -1), cum = Number(E.last.left) || 0;
+    var days = Object.keys(by).filter(function (d) { return d < E.today && by[d] });
+    if (yest > E.last.upto && days.indexOf(yest) < 0) days.push(yest);
+    return days.sort().map(function (d) {
+      cum += by[d] || 0;
+      return { day: d, amt: by[d] || 0, cum: cum, yest: d === yest };
+    }).reverse();
+  }
+  /* 上の表の見た目。label は日付の書き方。max より古い行は「もっと前」にたたむ */
+  function ledgerHtml(E, label, max) {
+    var L = ledger(E); if (!E || !E.last) return "";
+    var yen = function (n) { return (n < 0 ? "−¥" : "¥") + Math.abs(Number(n) || 0).toLocaleString() };
+    var left = Number(E.last.left) || 0;
+    var row = function (x) {
+      return '<div class="lg-r' + (x.yest ? " y" : "") + '"><span class="d">' + label(x.day) +
+        (x.yest ? '<small>きのう</small>' : '') + '</span><span class="a">' + (x.amt < 0 ? "" : "＋") + yen(x.amt) +
+        '</span><b class="c">' + yen(x.cum) + '</b></div>';
+    };
+    var base = '<div class="lg-r base"><span class="d">' + label(E.last.upto) + '<small>までを店長が回収</small></span>' +
+      '<span class="a">残した分</span><b class="c">' + yen(left) + '</b></div>';
+    var a = L.slice(0, max), b = L.slice(max);
+    return '<div class="lg"><div class="lg-r h"><span class="d">日にち</span><span class="a">その日の現金</span><span class="c">袋の中の累計</span></div>' +
+      a.map(row).join("") +
+      (b.length ? '<details><summary>もっと前の日を見る（' + b.length + '日）</summary>' + b.map(row).join("") + base + '</details>' : base) +
+      '</div>';
+  }
+
   root.Asa = {
+    ledger: ledger, ledgerHtml: ledgerHtml,
     on: on, report: report, flush: flush, pendingDays: pendingDays, month: month,
     pullC: pullC, putC: putC, live: live, expected: expected,
     addDays: addDays, ymd: ymd, mergeDay: mergeDay, mergeMonth: mergeMonth, mergeC: mergeC

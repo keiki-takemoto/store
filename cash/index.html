@@ -85,6 +85,21 @@ body[data-view="staff"] .top{display:none}
 /* 売上金（2026-12-06）：上の数字が「あるはずの売上金」になるので、下の行は出さない */
 .prev.ur{background:var(--am-bg)}
 .prev.ur .tgt{display:none}
+/* 日ごとの累計（2026-12-19）。中身は shared/asa.js の ledgerHtml */
+.lg{margin-top:12px;background:var(--surface);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.lg-r{display:grid;grid-template-columns:1.15fr 1fr 1.1fr;gap:6px;align-items:center;padding:9px 11px;border-bottom:1px solid var(--line)}
+.lg>.lg-r:last-child,.lg details .lg-r:last-child{border-bottom:none}
+.lg-r .d{font-size:13.5px;font-weight:600;line-height:1.35}
+.lg-r .d small{display:block;font-size:11px;font-weight:500;color:var(--ink-3)}
+.lg-r .a,.lg-r .c{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+.lg-r .a{font-size:13px;color:var(--ink-2)}
+.lg-r .c{font-size:16px;font-weight:800}
+.lg-r.h{background:var(--surface-2);padding:7px 11px}
+.lg-r.h .d,.lg-r.h .a,.lg-r.h .c{font-size:11.5px;font-weight:600;color:var(--ink-2);font-family:inherit}
+.lg-r.y{background:var(--ok-bg)}
+.lg-r.base .c{font-size:14px;color:var(--ink-2)}
+.lg summary{cursor:pointer;font-size:13px;color:var(--accent);padding:11px;text-align:center}
+.lg details[open] summary{border-bottom:1px solid var(--line)}
 /* レジ金とスペアの切り替え */
 .mseg{display:flex;gap:8px;margin-bottom:12px}
 .mseg button{flex:1;border:1px solid var(--line-2);background:var(--surface);border-radius:12px;
@@ -234,6 +249,7 @@ body[data-pad="1"] main{padding-bottom:calc(var(--footh,96px) + var(--padh,330px
       <div class="hd">前日の現金売上</div>
       <div class="amt" id="prevAmt">—</div>
       <div class="sub" id="prevSub">読み込んでいます…</div>
+      <div id="prevDays"></div>
       <div class="tgt"><span><span id="tgtNm">レジ金</span>は</span><b id="tgtAmt">¥50,000</b><span id="tgtTail">で合わせます</span></div>
     </div>
 
@@ -623,6 +639,7 @@ function dayLabel(key){
 }
 var prevSeq=0;
 async function loadPrev(){
+  $("#prevDays").innerHTML="";
   if(mode==="uri") return loadUri();
   if(!(window.Sales)) return;
   var seq=++prevSeq;
@@ -669,7 +686,7 @@ async function loadPrev(){
    今日の現金売上はレジの中にあるので入れない。くわしくは shared/asa.js */
 async function loadUri(){
   var seq=++prevSeq;
-  $("#prev .hd").textContent="お店にあるはずの売上金";
+  $("#prev .hd").textContent="いま集金袋に入っているはずの合計";
   $("#prevAmt").textContent="…"; $("#prevSub").textContent="計算しています…";
   MODES.uri.target=null; renderTotal();
   var r=null;
@@ -687,9 +704,8 @@ async function loadUri(){
   }
   MODES.uri.target=r.bag; renderTotal();
   $("#prevAmt").textContent=yen(r.bag);
-  var L=r.last, sales=r.bag-(Number(L.left)||0);
-  $("#prevSub").innerHTML=esc(dayLabel(L.upto))+"までの分を店長が回収したあとの、<b>昨日までの現金売上 "+yen(sales)+"</b>"+
-    ((Number(L.left)||0)?"＋ 回収のときに残した "+yen(L.left):"")+"。<br>今日のお会計の分はレジの中なので入っていません。";
+  $("#prevSub").innerHTML=((Number(r.last.left)||0)?"前の回収で残した分と、きのうまでの現金売上の合計です。":"前の回収のあと、きのうまでの現金売上の合計です。")+"<br>今日のお会計の分はレジの中なので入っていません。";
+  $("#prevDays").innerHTML=Asa.ledgerHtml(r,dayLabel,7);
 }
 
 /* その日の記録を店長の画面へ送る（2026-12-06）。送れなかったら、この端末にためて次に送る */

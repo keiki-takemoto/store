@@ -38,8 +38,20 @@ main{max-width:760px;margin:0 auto;padding:14px 14px calc(28px + env(safe-area-i
 .chk.ok{background:var(--ok-bg);color:var(--ok)}
 .chk.ng{background:var(--ng-bg);color:var(--ng)}
 .chk.no{background:var(--surface-2);color:var(--ink-2)}
-details.days{margin-top:10px}
-details.days summary{cursor:pointer;font-size:13px;color:var(--accent);padding:4px 0}
+.lg{margin-top:12px;background:var(--surface);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.lg-r{display:grid;grid-template-columns:1.15fr 1fr 1.1fr;gap:6px;align-items:center;padding:9px 11px;border-bottom:1px solid var(--line)}
+.lg>.lg-r:last-child,.lg details .lg-r:last-child{border-bottom:none}
+.lg-r .d{font-size:13.5px;font-weight:600;line-height:1.35}
+.lg-r .d small{display:block;font-size:11px;font-weight:500;color:var(--ink-3)}
+.lg-r .a,.lg-r .c{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+.lg-r .a{font-size:13px;color:var(--ink-2)}
+.lg-r .c{font-size:16px;font-weight:800}
+.lg-r.h{background:var(--surface-2);padding:7px 11px}
+.lg-r.h .d,.lg-r.h .a,.lg-r.h .c{font-size:11.5px;font-weight:600;color:var(--ink-2);font-family:inherit}
+.lg-r.y{background:var(--ok-bg)}
+.lg-r.base .c{font-size:14px;color:var(--ink-2)}
+.lg summary{cursor:pointer;font-size:13px;color:var(--accent);padding:11px;text-align:center}
+.lg details[open] summary{border-bottom:1px solid var(--line)}
 
 .fld{margin-bottom:12px}
 .fld>label{display:block;font-size:12px;color:var(--ink-3);font-weight:600;margin-bottom:5px}
@@ -183,9 +195,7 @@ function renderUri(){
     if(c.exp==null||isNaN(d)) $("#uCheck").innerHTML='<div class="chk no">'+head+'（そのときは、あるはずの金額を出せていませんでした）</div>';
     else $("#uCheck").innerHTML='<div class="chk '+(d===0?"ok":"ng")+'">'+(d===0?"✅ ":"⚠️ ")+head+'<br>あるはずの金額 '+yen(c.exp)+' と '+diffTxt(d)+'</div>';
   }
-  var keys=Object.keys(E.byDay||{}).sort().reverse();
-  $("#uDays").innerHTML=keys.length?'<details class="days"><summary>日ごとの現金売上（'+keys.length+'日）</summary>'+
-    keys.map(function(k){ return '<div class="line"><span>'+esc(dl(k))+(k===E.today?'<small>今日・レジの中</small>':'')+'</span><b>'+yen(E.byDay[k])+'</b></div>' }).join("")+'</details>':"";
+  $("#uDays").innerHTML=Asa.ledgerHtml(E,dl,10);
   /* 回収の入力欄の初めの値 */
   if(!$("#cTook").value&&document.activeElement!==$("#cTook")) $("#cTook").placeholder=String(E.bag);
 }
