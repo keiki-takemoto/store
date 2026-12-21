@@ -242,6 +242,8 @@ body[data-vfix="1"] .vcell{opacity:.55;pointer-events:none}
 .fr{display:flex;align-items:center;gap:10px;margin-top:13px;font-size:14px;color:var(--ink-2)}
 .fr input{margin-left:auto;width:150px;font-size:19px;text-align:right;font-family:var(--mono);color:var(--ink);
   background:var(--surface);border:1px solid var(--line-2);border-radius:10px;padding:9px 12px}
+/* 押した直後のしるし。青いときは、次に打った数に入れ替わる（朝の日課と同じ） */
+.fr input.pt-fresh{background:#CFE3FA}
 .quick{display:flex;flex-wrap:wrap;gap:7px;margin-top:8px;justify-content:flex-end}
 .quick button{border:1px solid var(--line-2);background:var(--surface);border-radius:9px;padding:9px 13px;
   font-size:14px;font-family:var(--mono);cursor:pointer;color:var(--ink-2)}
@@ -665,7 +667,7 @@ function show(k){
   if(k==="staff") renderStaffOpts();
   if(k==="guest") renderGuestOpts();
   if(k==="till"){ renderCart(); renderPad(); }
-  if(k==="pay") renderPay();
+  if(k==="pay"){ payFresh=true; renderPay() }
   renderByStaff();
 }
 /* いまの会計ぶん */
@@ -1328,15 +1330,18 @@ $("#pays").addEventListener("click",function(e){
   pay=b.dataset.pay;
   renderPays();
   $("#cashBox").hidden=(pay!=="cash");   /* お釣りが要るのは現金だけ */
+  payFresh=true;
   padTarget(pay==="cash"?"cash":"disc");
   renderChange();
 });
-$("#disc").addEventListener("input",function(){ renderPay() });
+$("#disc").addEventListener("input",function(){ payFresh=false; renderPay() });
 
 /* ---- 預かり・値引きのテンキー（2026-12-03） ----
    打つ先は ふだんは預かり。値引きの欄を押すと値引きに切りかわる。
    現金以外のときは預かりが無いので値引き。 */
 var padT="cash";
+/* 欄を押した直後は true。次に打った数は、足さずに入れ替える（2026-12-21） */
+var payFresh=true;
 var wideMQ=window.matchMedia?window.matchMedia("(min-width:900px)"):null;
 function padWide(){ return !!(wideMQ&&wideMQ.matches) }
 function padTarget(t){
@@ -1347,6 +1352,7 @@ function padTarget(t){
   ["#cashIn","#disc"].forEach(function(id){
     var x=$(id);
     x.classList.toggle("pt-on",padWide()&&x===el);
+    x.classList.toggle("pt-fresh",payFresh&&x===el&&!!x.value);
     /* テンキーがあるときは、iPadのキーボードを出さない */
     x.setAttribute("inputmode",padWide()?"none":"numeric");
   });
@@ -1355,18 +1361,29 @@ function padTarget(t){
 if(wideMQ&&wideMQ.addEventListener) wideMQ.addEventListener("change",function(){ padTarget() });
 ["#cashIn","#disc"].forEach(function(id){
   $(id).addEventListener("focus",function(){ padTarget(this.dataset.pt) });
-  $(id).addEventListener("click",function(){ padTarget(this.dataset.pt) });
+  $(id).addEventListener("click",function(){
+    payFresh=true; padTarget(this.dataset.pt);
+    /* 数字の前にカーソルが立つと1字消せないので、いつも末尾に置く */
+    var n=this.value.length; try{ this.setSelectionRange(n,n) }catch(e){}
+  });
+  /* 携帯のキーボードで打つとき。前の数を消してから、打った数が入る */
+  $(id).addEventListener("beforeinput",function(e){
+    if(payFresh&&/^insert/.test(e.inputType||"")) this.value="";
+    payFresh=false;
+  });
 });
 $("#payPad").addEventListener("click",function(e){
   var b=e.target.closest("[data-pk]"); if(!b) return;
   var el=padTarget(), k=b.dataset.pk, v=String(el.value||"").replace(/[^0-9]/g,"");
+  if(k!=="c"&&k!=="b"&&payFresh) v="";
+  payFresh=(k==="c");
   if(k==="c") v="";
   else if(k==="b") v=v.slice(0,-1);
   else { v=(v==="0"?"":v)+k; v=v.replace(/^0+(?=\d)/,""); if(v.length>7) v=v.slice(0,7) }
   el.value=v;
-  if(el.id==="disc") renderPay(); else renderChange();
+  if(el.id==="disc") renderPay(); else { padTarget(); renderChange() }
 });
-$("#cashIn").addEventListener("input",renderChange);
+$("#cashIn").addEventListener("input",function(){ payFresh=false; padTarget("cash"); renderChange() });
 function renderChange(){
   var s=sums(), got=numOf($("#cashIn").value), box=$("#change");
   $("#payTot").textContent=yen(s.total);
@@ -1387,7 +1404,7 @@ function renderQuick(total){
 }
 $("#quick").addEventListener("click",function(e){
   var b=e.target.closest("[data-c]"); if(!b) return;
-  $("#cashIn").value=b.dataset.c; padTarget("cash"); renderChange();
+  $("#cashIn").value=b.dataset.c; payFresh=true; padTarget("cash"); renderChange();
 });
 $("#backPad").addEventListener("click",function(){ show("till") });
 
