@@ -153,7 +153,7 @@ table.grid tfoot td{background:var(--surface-2);font-weight:800}
 .det .ln{display:flex;gap:10px}
 .det .ln .q{font-family:var(--mono);color:var(--ink-3)}
 .det .ln .a{margin-left:auto;font-family:var(--mono)}
-.det .act{margin-top:8px}
+.det .act{margin-top:8px;display:flex;flex-wrap:wrap;align-items:center;gap:10px}
 
 </style>
 </head>
@@ -800,7 +800,7 @@ function listHtml(list){
           }).join("")+
           (s.discount?'<div class="ln"><span>値引き</span><span class="a">−'+yen(s.discount)+'</span></div>':"")+
           '<div class="ln"><b>合計</b><span class="a"><b>'+yen(s.total)+'</b></span></div>'+
-          '<div class="act">'+(s.voided
+          '<div class="act">'+(s.voided?"":'<button class="btn sm" data-fm="'+esc(s.id)+'">領収書を作る</button>')+(s.voided
             ? '<span class="lbl">取り消しずみ</span>'
             : (localOnly
                /* 取り消しは置き場所に書きに行く作りなので、つないでいないと使えない。
@@ -812,10 +812,13 @@ function listHtml(list){
     : '<div class="empty">この日に会計はありません。</div>';
 }
 $("#byUnit").addEventListener("click",async function(e){
+  var f=e.target.closest("[data-fm]");
+  if(f){ Receipt.ask(rows.filter(function(x){ return x.id===f.dataset.fm })[0]); return }
   var v=e.target.closest("[data-void]");
   if(v){
     var s=rows.filter(function(x){ return x.id===v.dataset.void })[0]; if(!s) return;
-    if(!confirm("この会計（"+yen(s.total)+"）を取り消します。\n売上から外れ、在庫も戻ります。よろしいですか？")) return;
+    if(!confirm("この会計（"+yen(s.total)+"）を取り消します。\n売上から外れ、在庫も戻ります。よろしいですか？"+
+      (Receipt.issued(s.id)?"\n\n領収書を出した会計です。領収書も返してもらってください。":""))) return;
     v.disabled=true; v.textContent="取り消しています…";
     try{
       await Sync.saleVoid(s.id); s.voided=true; render(); toast("取り消しました");

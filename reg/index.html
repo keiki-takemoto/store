@@ -599,6 +599,7 @@ body[data-vfix="1"] .vcell{opacity:.55;pointer-events:none}
     <div class="row">
       <button class="btn primary" id="nextBtn">次のお会計</button>
       <button class="btn" id="rcptBtn">レシートを印刷</button>
+      <button class="btn" id="fmBtn">領収書を作る</button>
       <button class="btn danger" id="voidBtn">この会計を取り消す</button>
     </div>
     <div class="sub" id="rcptNote" hidden></div>
@@ -1284,13 +1285,15 @@ function renderCart(){
             '<button type="button" data-p="'+esc(l.id)+'">＋</button></span></div>'+
           '</div>';
       }).join("")
-    : '<div class="none">右の番号を打って<br>「かごに入れる」を押してください。</div>';
+    : '<div class="none">右の番号を打って<br>「かごに入れる」を押してください。'+
+        (REG.sales.length?'<br><button type="button" class="btn" id="fmPick" style="margin-top:18px">前のお会計の領収書を作る</button>':"")+'</div>';
   var s=sums();
   $("#vSub").textContent=yen(s.sub);
   $("#vTot").textContent=yen(s.total);
   $("#goPay").disabled=!cart.length;
 }
 $("#cart").addEventListener("click",function(e){
+  if(e.target.closest("#fmPick")){ Receipt.pick(REG.sales); return }
   var m=e.target.closest("[data-m]"), p=e.target.closest("[data-p]");
   var id=(m&&m.dataset.m)||(p&&p.dataset.p); if(!id) return;
   var l=cart.filter(function(x){ return x.id===id })[0]; if(!l) return;
@@ -1470,6 +1473,9 @@ $("#rcptBtn").addEventListener("click",function(){
   printSale(lastSale,{btn:this});
 });
 
+/* 会社名・但し書き入りの領収書（中身は shared/receipt.js） */
+$("#fmBtn").addEventListener("click",function(){ Receipt.ask(lastSale) });
+
 $("#nextBtn").addEventListener("click",function(){
   cart=[]; buf=""; guest=""; lastSale=null; pay="cash";
   $("#disc").value=""; $("#cashIn").value=""; $("#q").value=""; padT="cash";
@@ -1481,7 +1487,8 @@ $("#nextBtn").addEventListener("click",function(){
 });
 $("#voidBtn").addEventListener("click",async function(){
   if(!lastSale) return;
-  if(!confirm("この会計（"+yen(lastSale.total)+"）を取り消します。よろしいですか？")) return;
+  if(!confirm("この会計（"+yen(lastSale.total)+"）を取り消します。よろしいですか？"+
+    (Receipt.issued(lastSale.id)?"\n\n領収書を出した会計です。領収書も返してもらってください。":""))) return;
   var b=this; b.disabled=true;
   lastSale.voided=true; saveReg();
   if(syncOn()&&lastSale.s){
