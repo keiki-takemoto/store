@@ -226,6 +226,8 @@ body[data-pad="1"] main{padding-bottom:calc(var(--footh,96px) + var(--padh,330px
       <span>今朝の担当</span><b id="whoNm">—</b>
       <button type="button" class="ch" id="whoCh">変える</button>
     </div>
+    <!-- 前の日までの人からの伝言。担当の人がまだ読んでいないものを、いちばん上に出す（2026-12-21） -->
+    <div id="den"></div>
     <div class="tasks" id="tasks"></div>
     <div class="allok" id="allok" hidden></div>
     <p class="note">
@@ -320,6 +322,7 @@ body[data-pad="1"] main{padding-bottom:calc(var(--footh,96px) + var(--padh,330px
 <script src="../shared/sync.js"></script>
 <script src="../shared/sales.js"></script>
 <script src="../shared/asa.js"></script>
+<script src="../shared/dengon.js"></script>
 <script>
 (function(){
 "use strict";
@@ -417,6 +420,17 @@ $("#staffOpts").addEventListener("click",function(e){
 });
 $("#whoCh").addEventListener("click",function(){ show("staff") });
 
+/* 伝言板。読んだ印は、いま選んでいる担当の名前で付く */
+var denS=null, denWho="";
+function loadDen(){
+  var c=null; try{ c=(JSON.parse(localStorage.getItem("shiftadmin.v1"))||{}).sync }catch(e){}
+  if(!window.Dengon||!c||!c.url||!c.key) return;
+  Sync.configure(c);
+  if(!denS) denS=Dengon.strip($("#den"),{pad:true,always:true,toast:toast,
+    name:function(){ return today().staff||"" }, open:function(){ location.href="../den/" }});
+  if(denWho!==today().staff){ denWho=today().staff; denS.clear() }
+  denS.refresh();
+}
 function renderTasks(){
   var t=today(), n=0;
   $("#whoNm").textContent=t.staff||"（名前なし）";
@@ -463,7 +477,7 @@ function show(v){
   $("#foot").hidden = (v!=="count");           /* 合計の帯は数えるときだけ */
   document.body.dataset.pad=(v==="count"&&sel!=null)?"1":"";
   if(v==="staff") renderStaffOpts();
-  if(v==="list")  renderTasks();
+  if(v==="list"){ renderTasks(); loadDen() }
   if(v==="count"){ renderRows(); renderTotal(); renderPad(); loadPrev() }
   if(v==="log")   renderLogs();
   window.scrollTo({top:0});
@@ -815,7 +829,7 @@ document.addEventListener("visibilitychange",function(){
   if(document.visibilityState!=="visible") return;
   sweep();
   /* 日をまたいでいたら、今日のぶんは白紙から。けさの日課と昨日のチェックが混ざらないように。 */
-  if(view==="list") renderTasks();
+  if(view==="list"){ renderTasks(); loadDen() }
   if(view==="log")  renderLogs();
   if(view==="count") loadPrev();
   if(window.Asa) Asa.flush().catch(function(){});

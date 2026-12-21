@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ja" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<script src="../shared/nozoom.js"></script>
+<title>伝言板</title>
+<meta name="description" content="スタッフみんなへの伝言を書く・読む画面。7日で消える。">
+<meta name="theme-color" content="#2BA55F">
+<link rel="icon" href="../icons/favicon-32.png" sizes="32x32">
+<link rel="stylesheet" href="../shared/theme.css">
+<style>
+html,body{touch-action:pan-x pan-y}
+.homebar{background:#2BA55F;color:#fff;display:flex;align-items:center;gap:8px;position:sticky;top:0;z-index:9;
+  padding:calc(env(safe-area-inset-top,0px) + 10px) 14px 10px;text-decoration:none;font-weight:700;font-size:15px}
+.homebar span{opacity:.85;font-weight:500;font-size:13px;margin-left:auto}
+main{max-width:760px;margin:0 auto;padding:14px 14px calc(28px + env(safe-area-inset-bottom,0px))}
+h1{font-size:19px;margin:2px 2px 12px}
+/* 広い画面では、左に書くところ・右に一覧。書きながら前の伝言が見える */
+@media (min-width:900px){
+  main{max-width:1060px}
+  #board{display:grid;grid-template-columns:400px 1fr;gap:18px;align-items:start}
+  #board>.dn-w{position:sticky;top:62px}
+}
+</style>
+</head>
+<body>
+<a class="homebar" href="../">← ホーム<span>店舗管理</span></a>
+<main>
+  <h1>📌 伝言板</h1>
+  <div id="board"></div>
+</main>
+<script src="../shared/sync.js"></script>
+<script src="../shared/dengon.js"></script>
+<script>
+(function(){
+"use strict";
+/* だれでも使う画面なので、かぎの外側。置き場所へは店長用キーで話す（レジと同じ）。 */
+function cfg(){ try{ var v=JSON.parse(localStorage.getItem("shiftadmin.v1")); return (v&&v.sync)||null }catch(e){ return null } }
+Sync.configure(cfg());
+var toastEl=null,tt=null;
+function toast(m){
+  if(!toastEl){ toastEl=document.createElement("div"); toastEl.className="toast"; document.body.appendChild(toastEl) }
+  toastEl.textContent=m; toastEl.hidden=false;
+  clearTimeout(tt); tt=setTimeout(function(){ toastEl.hidden=true },3000);
+}
+var B=Dengon.board(document.getElementById("board"),{pad:true,toast:toast});
+B.refresh();
+document.addEventListener("visibilitychange",function(){ if(document.visibilityState==="visible") B.refresh() });
+setInterval(function(){ if(document.visibilityState==="visible") B.refresh() },60000);
+if("serviceWorker" in navigator){
+  window.addEventListener("load",function(){ navigator.serviceWorker.register("../sw.js").catch(function(){}) });
+}
+})();
+</script>
+</body>
+</html>

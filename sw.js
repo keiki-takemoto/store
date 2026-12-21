@@ -1,10 +1,11 @@
 /* オフラインでも開けるようにする。直したら番号を1つ上げること。 */
-const CACHE = "store-v194";
+const CACHE = "store-v195";
 const SHELL = ["./","./index.html","./manifest.webmanifest","./icons/icon-192.png","./icons/icon-512.png",
   "./icons/apple-touch-icon.png","./icons/favicon-32.png",
   "./shift/","./shift/index.html","./shift/setup.html",
   "./settings/","./settings/index.html",
   "./box/","./box/index.html",
+  "./den/","./den/index.html","./shared/dengon.js",
   "./reg/","./reg/index.html",
   "./sum/","./sum/index.html","./analyze/","./analyze/index.html",
   "./cash/","./cash/index.html","./cash/admin.html","./shared/asa.js","./pay/","./pay/index.html","./shared/payslip.js","./manual/","./manual/index.html","./manual/faq.js","./shared/faqdb.js","./shared/ordercfg.js","./shared/nozoom.js",

@@ -117,6 +117,7 @@ main{max-width:560px;margin:0 auto;
 </div>
 
 <script src="./shared/sync.js"></script>
+<script src="./shared/dengon.js"></script>
 <script src="./shared/lock.js"></script>
 <script>
 (function(){
@@ -129,6 +130,9 @@ var TILES=[
    url:"./cash/"},
   {k:"reg",   ic:"🧾", nm:"レジ",       ds:"お会計・来店・今日の売上",
    url:"./reg/"},
+  /* 2026-12-21 スタッフどうしの伝言。だれでも書けて読めるので、かぎの外側 */
+  {k:"den",   ic:"📌", nm:"伝言板",     ds:"みんなへの伝言を書く・読む",
+   url:"./den/"},
   {k:"sum",   ic:"📋", nm:"集計",       ds:"日ごと・商品ごとの売上",
    url:"./sum/"},
   /* 使い方のマニュアル。だれでも見られるように、かぎの外側。
@@ -216,13 +220,13 @@ function cfg(){
   try{ var v=JSON.parse(localStorage.getItem(K_SHIFT)); return (v&&v.sync)||null }catch(e){ return null }
 }
 function syncOn(){ var c=cfg(); return !!(window.Sync&&c&&c.url&&c.anon&&c.key) }
-function showCount(n){
-  var tile=$('.tile[data-k="box"]'); if(!tile) return;
+function showCount(n,k,label){
+  var tile=$('.tile[data-k="'+(k||"box")+'"]'); if(!tile) return;
   var el=tile.querySelector(".cnt");
   if(!n){ if(el) el.remove(); return }
   if(!el){ el=document.createElement("span"); el.className="cnt"; tile.appendChild(el) }
   el.textContent=n>99?"99+":n;
-  tile.setAttribute("aria-label","ご意見箱　未返信 "+n+"件");
+  tile.setAttribute("aria-label",(label||"ご意見箱　未返信 ")+n+"件");
 }
 var boxBusy=false;
 async function loadBoxCount(){
@@ -233,6 +237,8 @@ async function loadBoxCount(){
     var r=await Sync.reportList();
     showCount((r.items||[]).length);
   }catch(e){}
+  /* 伝言板は「大事」と、この24時間に書かれたものの数 */
+  try{ showCount(Dengon.fresh((await Dengon.load()).items),"den","伝言板　新しい伝言 ") }catch(e){}
   boxBusy=false;
 }
 loadBoxCount();

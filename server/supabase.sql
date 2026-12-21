@@ -1763,6 +1763,150 @@ grant execute on function tana_recount(text, text, jsonb, boolean) to anon, auth
 
 
 -- ========================================================================
+-- 伝言板（2026-12-21 竹本さんの指示：出勤した人が、次に入る人たちへ伝言を残す）
+--
+-- ご意見箱（スタッフ→店長だけ）とは別のもの。こちらは全員が読めて、全員が書ける。
+--   ・スタッフの携帯は個人用の合言葉で通す。名前は名簿から引くので、なりすませない
+--   ・店の iPad は店長用キーで通す。iPad はみんなで使うので、名前は画面で選んでもらう
+--   ・7日たつと出なくなる。「大事」を付けたものは消すまで残る
+--   ・消せるのは書いた本人と店長（店の iPad）
+--   ・だれが読んだかの名前は、店の iPad と、書いた本人にだけ返す（ほかの人には人数だけ）
+-- seen … { 名簿の名前: {n:表示の名前, at:時刻} }
+-- ========================================================================
+create table if not exists store_dengon (
+  id         text primary key,
+  by_key     text not null default '',      -- 名簿の名前（空白なし）。本人かどうかはこれで見る
+  by_name    text not null default '',      -- 表示の名前
+  body       text not null default '',
+  urgent     boolean not null default false,
+  seen       jsonb not null default '{}'::jsonb,
+  deleted    boolean not null default false,
+  created_at timestamptz not null default now()
+);
+create index if not exists store_dengon_at on store_dengon (created_at);
+alter table store_dengon enable row level security;
+-- ポリシーは作らない ＝ 表への直接の読み書きは全部拒否される。
+
+-- だれが使っているか（中の関数からだけ呼ぶ）
+--   個人用の合言葉 … 名簿から本人を引く。p_name は見ない
+--   共通の合言葉・店長用キー … 画面で選んだ名前を使う
+create or replace function den_who(p_code text, p_name text)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare v_row store_staff%rowtype; v_n text := left(btrim(coalesce(p_name,'')), 30); v_k text; v_admin boolean;
+begin
+  select * into v_row from store_staff where tok <> '' and tok = btrim(coalesce(p_code,'')) limit 1;
+  if found then
+    return jsonb_build_object('k', v_row.name, 'n', coalesce(nullif(v_row.disp,''), v_row.name), 'admin', false);
+  end if;
+  v_admin := admin_ok(p_code);
+  if not v_admin and not code_ok(p_code) then raise exception 'bad_code'; end if;
+  v_k := replace(regexp_replace(v_n, '\s', '', 'g'), '　', '');
+  select * into v_row from store_staff
+   where v_n <> '' and (name = v_k or disp = v_n) order by (name = v_k) desc limit 1;
+  if found then
+    return jsonb_build_object('k', v_row.name, 'n', coalesce(nullif(v_row.disp,''), v_row.name), 'admin', v_admin);
+  end if;
+  return jsonb_build_object('k', v_k, 'n', v_n, 'admin', v_admin);
+end $$;
+
+-- いま出ている伝言を受け取る（大事なものが上、あとは新しい順）
+create or replace function den_list(p_code text, p_name text default '')
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare v_w jsonb := den_who(p_code, p_name); v_k text := v_w->>'k'; v_admin boolean := (v_w->>'admin')::boolean;
+begin
+  return jsonb_build_object('ok', true, 'me', v_w->>'n',
+    'staff', case when v_admin then
+      (select coalesce(jsonb_agg(coalesce(nullif(s.disp,''), s.name) order by s.name), '[]'::jsonb) from store_staff s)
+      else '[]'::jsonb end,
+    'items', (select coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
+        'id', d.id, 'by', d.by_name, 'body', d.body, 'urgent', d.urgent,
+        'at', floor(extract(epoch from d.created_at) * 1000)::bigint,
+        'mine', (v_k <> '' and d.by_key = v_k),
+        'seen', (v_k <> '' and (d.by_key = v_k or d.seen ? v_k)),
+        'n', (select count(*) from jsonb_object_keys(d.seen) x where x <> d.by_key),
+        'yn', (select count(*) from store_staff s where s.name <> d.by_key and not (d.seen ? s.name)),
+        'names', case when v_admin or (v_k <> '' and d.by_key = v_k) then
+           (select coalesce(jsonb_agg(e.value->>'n' order by (e.value->>'at')::bigint), '[]'::jsonb)
+              from jsonb_each(d.seen) e where e.key <> d.by_key) end,
+        'yet', case when v_admin or (v_k <> '' and d.by_key = v_k) then
+           (select coalesce(jsonb_agg(coalesce(nullif(s.disp,''), s.name) order by s.name), '[]'::jsonb)
+              from store_staff s where s.name <> d.by_key and not (d.seen ? s.name)) end
+      )) order by d.urgent desc, d.created_at desc), '[]'::jsonb)
+      from store_dengon d
+     where not d.deleted and (d.urgent or d.created_at > now() - interval '7 days')));
+end $$;
+
+-- 伝言を書く。同じ id は二度入らない（電波が悪くて送り直しても1つだけ）
+create or replace function den_put(p_code text, p_id text, p_name text, p_body text, p_urgent boolean default false)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare v_w jsonb := den_who(p_code, p_name); v_b text := btrim(coalesce(p_body,''));
+begin
+  if coalesce(p_id,'') = '' or length(p_id) > 40 or v_b = '' or length(v_b) > 500 or (v_w->>'n') = '' then
+    raise exception 'bad_input';
+  end if;
+  insert into store_dengon (id, by_key, by_name, body, urgent)
+  values (p_id, v_w->>'k', v_w->>'n', v_b, coalesce(p_urgent,false))
+  on conflict (id) do nothing;
+  -- 出なくなって30日たったものは、置き場所からも片づける
+  delete from store_dengon
+   where created_at < now() - interval '37 days' and (deleted or not urgent);
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- 「読みました」を付ける・外す
+create or replace function den_seen(p_code text, p_id text, p_name text default '', p_on boolean default true)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare v_w jsonb := den_who(p_code, p_name); v_k text := v_w->>'k';
+begin
+  if v_k = '' then raise exception 'bad_input'; end if;
+  if coalesce(p_on,true) then
+    update store_dengon
+       set seen = seen || jsonb_build_object(v_k, jsonb_build_object('n', v_w->>'n',
+                    'at', floor(extract(epoch from now()) * 1000)::bigint))
+     where id = p_id and not deleted and by_key <> v_k and not (seen ? v_k);
+  else
+    update store_dengon set seen = seen - v_k where id = p_id and not deleted;
+  end if;
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- 消す。本人の個人用リンクか、店の iPad（店長用キー）だけ
+create or replace function den_del(p_code text, p_id text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare v_k text;
+begin
+  if admin_ok(p_code) then
+    update store_dengon set deleted = true where id = p_id;
+  else
+    select name into v_k from store_staff where tok <> '' and tok = btrim(coalesce(p_code,'')) limit 1;
+    if not found then raise exception 'bad_code'; end if;
+    update store_dengon set deleted = true where id = p_id and by_key = v_k;
+  end if;
+  if not found then raise exception 'bad_input'; end if;
+  return jsonb_build_object('ok', true);
+end $$;
+
+grant execute on function den_list(text, text)                      to anon, authenticated;
+grant execute on function den_put(text, text, text, text, boolean)  to anon, authenticated;
+grant execute on function den_seen(text, text, text, boolean)       to anon, authenticated;
+grant execute on function den_del(text, text)                       to anon, authenticated;
+
+
+-- ========================================================================
+-- 中だけで使う関数を、外から呼べないようにする（2026-12-21）
+-- Supabase は、新しく作った関数を anon / authenticated に自動で開放する。
+-- 上のほうの「from public」だけでは、その自動のぶんが残ってしまうので、
+-- 名指しで外す。アプリが使う関数は security definer なので、これまでどおり動く。
+-- 中だけで使う関数を足したら、ここにも1行足すこと。
+-- ========================================================================
+revoke all on function secret_of(text)      from public, anon, authenticated;
+revoke all on function admin_ok(text)       from public, anon, authenticated;
+revoke all on function code_ok(text)        from public, anon, authenticated;
+revoke all on function day_close_one(date)  from public, anon, authenticated;
+revoke all on function den_who(text, text)  from public, anon, authenticated;
+
+
+-- ========================================================================
 -- ★ 合言葉を入れる（ここだけは自分の値に書き換えてから実行）
 -- ========================================================================
 -- 下の2行の『 』の中を、自分で決めた合言葉に書き換えて実行してください。

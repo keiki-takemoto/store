@@ -322,6 +322,21 @@
     metaPut: function (k, v) {
       return rpc("meta_put", { p_key: (CFG && CFG.key) || "", p_k: k, p_v: v });
     },
+    /* 伝言板（2026-12-21）。携帯は個人用の合言葉、店の iPad は店長用キーで通る。
+       名前（name）は、店の iPad と、昔の共通リンクのときだけ使われる */
+    denKey: function () { return (CFG && (CFG.key || CFG.code)) || "" },
+    denList: function (name) {
+      return rpc("den_list", { p_code: root.Sync.denKey(), p_name: name || "" });
+    },
+    denPut: function (id, name, body, urgent) {
+      return rpc("den_put", { p_code: root.Sync.denKey(), p_id: id, p_name: name || "", p_body: body || "", p_urgent: !!urgent });
+    },
+    denSeen: function (id, name, on) {
+      return rpc("den_seen", { p_code: root.Sync.denKey(), p_id: id, p_name: name || "", p_on: !!on });
+    },
+    denDel: function (id) {
+      return rpc("den_del", { p_code: root.Sync.denKey(), p_id: id });
+    },
     /* スマホへの通知。登録と解除は店長用キー */
     pushPut: function (sub, label) {
       var k = (sub && sub.keys) || {};
