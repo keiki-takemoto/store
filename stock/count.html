@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <script src="../shared/nozoom.js"></script>
+<script src="../shared/big.js"></script>
 <title>今月の棚卸し</title>
 <meta name="description" content="月に一度の棚卸しで、スタッフが数えた在庫をテンキーで打つ画面。打った数は全部のiPadで共有する。">
 <meta name="theme-color" content="#2BA55F">
@@ -147,6 +148,44 @@ body[data-pad="1"] main{padding-bottom:calc(var(--footh,92px) + var(--padh,380px
 .foot .st{font-size:12px;color:var(--ink-3);text-align:right;margin-left:auto;line-height:1.5}
 .foot .st b{display:block;font-size:13px;color:var(--ok)}
 .foot .st b.ng{color:var(--ng)}
+
+/* ---- 文字 大きく（2026-12-21）。付け外しは shared/big.js ---- */
+.bigb{margin-left:auto;border:1px solid var(--line-2);background:var(--surface);color:var(--ink);border-radius:10px;
+  padding:11px 12px;font-size:14px;font-weight:700;font-family:inherit;cursor:pointer;white-space:nowrap}
+.bigb[aria-pressed="true"]{background:#2BA55F;border-color:#2BA55F;color:#fff}
+.hd .bigb + .who{margin-left:0}
+@media (max-width:420px){ .hd{flex-wrap:wrap} .hd h1{flex:1 1 100%} .bigb{margin-left:0} .hd .bigb + .who{margin-left:auto} }
+.bigtx .bigb,.bigtx .hd .who{font-size:17px}
+.bigtx .hd .who span{font-size:13px}
+.bigtx .hd h1{font-size:23px}
+.bigtx .hd h1 small{font-size:14px}
+.bigtx .banner,.bigtx .note{font-size:16px}
+.bigtx .ctl .r1,.bigtx .ctl select{font-size:18px}
+.bigtx .fseg button{font-size:16px}
+.bigtx .fseg button small{font-size:15px}
+.bigtx .r .no{font-size:18px;width:52px;flex-basis:52px;color:var(--ink-2)}
+.bigtx .r .nm{font-size:21px}
+.bigtx .r .nm small{font-size:15px;color:var(--ink-2)}
+.bigtx .r .tag{font-size:14px}
+.bigtx .r .ct{width:78px;flex-basis:78px;height:52px;font-size:28px}
+.bigtx .padhd b{font-size:19px}
+.bigtx .padhd .v{font-size:29px}
+.bigtx .padhd .x{font-size:17px}
+.bigtx .pad button{font-size:36px}
+.bigtx .pad button.fn,.bigtx .pad .two button{font-size:18px;color:var(--ink)}
+.bigtx .pad button.go{font-size:22px}
+.bigtx .foot .t1,.bigtx .foot .t3,.bigtx .foot .st{font-size:14px}
+.bigtx .foot .st b{font-size:16px}
+.bigtx .foot .t2{font-size:26px}
+.bigtx .foot .t2 small{font-size:17px}
+.bigtx .names button{font-size:20px}
+.bigtx .empty{font-size:17px}
+@media (max-width:420px){
+  .bigtx .fseg button{font-size:13.5px}
+  .bigtx .r .nm{font-size:19px}
+  .bigtx .r .no{width:42px;flex-basis:42px;font-size:16px}
+  .bigtx .r .ct{width:70px;flex-basis:70px}
+}
 </style>
 </head>
 <body>
@@ -156,6 +195,7 @@ body[data-pad="1"] main{padding-bottom:calc(var(--footh,92px) + var(--padh,380px
 <main>
   <div class="hd">
     <h1 id="ttl">今月の棚卸し<small id="sub">—</small></h1>
+    <button type="button" class="bigb" data-big data-off="文字 大きく" data-on="文字 もどす" aria-pressed="false">文字 大きく</button>
     <button type="button" class="who need" id="who"><span>数える人</span>選ぶ</button>
   </div>
   <div class="banner" id="banner" hidden></div>

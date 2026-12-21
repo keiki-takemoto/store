@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <script src="../shared/nozoom.js"></script>
+<script src="../shared/big.js"></script>
 <title>レジ</title>
 <meta name="description" content="iPadの横画面で使うレジ。担当とお客様の種類を選び、商品番号を打って会計する。">
 <meta name="theme-color" content="#2BA55F">
@@ -340,6 +341,84 @@ body[data-vfix="1"] .vcell{opacity:.55;pointer-events:none}
   .fr input{width:130px}
   .done .ch{font-size:46px}
 }
+
+/* ---- 文字 大きく（2026-12-21）。付け外しは shared/big.js ---- */
+.bar .bigb{border:1px solid rgba(255,255,255,.45);background:rgba(255,255,255,.14);color:#fff;border-radius:999px;
+  padding:7px 12px;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;line-height:1.4;white-space:nowrap;min-height:34px;flex:0 0 auto}
+.bar .bigb[aria-pressed="true"]{background:#fff;color:#1F7A45}
+.bigtx .bar a.home,.bigtx .bar .who button,.bigtx .bar .bigb,.bigtx .mode button{font-size:16px}
+.bigtx .bar .bystaff button{font-size:15px}
+.bigtx .bar .sum b{font-size:21px}
+.bigtx .bar .sum span{font-size:13px}
+.bigtx .pick h2{font-size:26px}
+.bigtx .pick .opts button{font-size:28px}
+.bigtx .pick .sub{font-size:16px}
+.bigtx .col > h3{font-size:16px}
+.bigtx .col > h3 .n{font-size:15px}
+.bigtx .ln .nm{font-size:20px}
+.bigtx .ln .su{font-size:22px}
+.bigtx .ln .sub{font-size:16px;color:var(--ink-2)}
+.bigtx .qb button{width:48px;height:46px;font-size:25px}
+.bigtx .qb .q{font-size:25px}
+.bigtx .none,.bigtx .hits .none{font-size:17px}
+.bigtx .tr{font-size:18px}
+.bigtx .tr .v{font-size:20px}
+.bigtx .tr.big{font-size:21px}
+.bigtx .tr.big .v{font-size:39px}
+.bigtx .foot .go{font-size:25px;padding:14px 0}
+.bigtx .disp{font-size:50px;line-height:1.15}
+.bigtx .disp.empty{font-size:23px;line-height:1.6}
+.bigtx .hit{font-size:20px;min-height:32px}
+.bigtx .pad button{font-size:38px}
+.bigtx .pad button.fn{font-size:19px;color:var(--ink)}
+.bigtx .pad button.go{font-size:24px}
+.bigtx .ftabs button,.bigtx .bagb{font-size:16px;padding-left:12px;padding-right:12px}
+.bigtx .cats button{font-size:19px}
+.bigtx .cats button .n{font-size:15px}
+.bigtx .hits button{font-size:21px}
+.bigtx .hits button .no{font-size:17px;color:var(--ink-2)}
+.bigtx .findbar input{font-size:21px}
+.bigtx .bagbox .bg button{font-size:20px}
+.bigtx .bagbox .bg button .p{font-size:18px}
+.bigtx .bagbox .none{font-size:16px}
+.bigtx .vgrid .h,.bigtx .vgrid .rh{font-size:14.5px}
+.bigtx .vcell,.bigtx body[data-mode="visit"] .vcell{font-size:29px}
+.bigtx .vfoot,.bigtx .vfoot .btn,.bigtx .vfix{font-size:15px}
+.bigtx .paybox .amt .v{font-size:56px}
+.bigtx .paybox .amt .qty{font-size:21px}
+.bigtx .pays button{font-size:21px}
+.bigtx .fr{font-size:19px}
+.bigtx .fr input{font-size:26px}
+.bigtx .quick button{font-size:18px}
+.bigtx .change{font-size:20px}
+.bigtx .change .v{font-size:42px}
+.bigtx .payrow .btn{font-size:22px}
+.bigtx .payrow .btn.back{font-size:18px}
+.bigtx .pp-t{font-size:17px}
+.bigtx .pp-k button{font-size:34px}
+.bigtx .pp-k button.fn{font-size:18px}
+.bigtx .done .ttl{font-size:24px}
+.bigtx .done .ch{font-size:76px}
+.bigtx .done .sub{font-size:18px}
+.bigtx .done .row .btn{font-size:21px}
+.bigtx .msg{font-size:17px}
+@media (max-width:420px){
+  .bar .bigb{padding:6px 10px;font-size:12px;min-height:32px}
+  .bigtx .bar a.home,.bigtx .bar .who button,.bigtx .bar .bigb,.bigtx .mode button{font-size:14px}
+  .bigtx .paybox .amt .v{font-size:46px}
+  .bigtx .pays button{font-size:18px}
+  .bigtx .done .ch{font-size:56px}
+  /* 「かごに入れる」が下の帯に隠れないように、数字のまわりだけ詰める */
+  .bigtx .disp{font-size:38px;padding:5px 13px}
+  .bigtx .disp.empty{font-size:20px;line-height:1.9}
+  .bigtx .pad{gap:6px;grid-auto-rows:minmax(50px,auto)}
+  .bigtx .pad button{font-size:32px;min-height:50px}
+  .bigtx .pad button.fn{font-size:15.5px}
+  .bigtx .ftabs button,.bigtx .bagb{font-size:14px;padding:6px 9px}
+  .bigtx .foot .tr:not(.big){display:none}
+  .bigtx .foot .go{font-size:21px;padding:11px 0}
+  .bigtx .tr.big .v{font-size:32px}
+}
 </style>
 </head>
 <body>
@@ -354,6 +433,7 @@ body[data-vfix="1"] .vcell{opacity:.55;pointer-events:none}
     <button type="button" id="bStaff"><span class="k">担当</span><span id="bStaffV">—</span></button>
     <button type="button" id="bGuest" hidden><span class="k">お客様</span><span id="bGuestV">—</span></button>
   </div>
+  <button type="button" class="bigb" data-big data-off="文字 大きく" data-on="文字 もどす" aria-pressed="false">文字 大きく</button>
   <div class="bystaff" id="byStaff"></div>
   <div class="sum"><b id="tSum">¥0</b><span id="tCnt">今日 0件</span></div>
 </div>
