@@ -203,6 +203,7 @@ body:not([data-view="ask"]) .askbar{display:none}
     <a href="#s-den">伝言板</a>
     <a href="#s-visit">来店を数える</a>
     <a href="#s-sum">集計</a>
+    <a href="#s-nohin">納品</a>
     <a href="#s-tana">棚卸し</a>
     <a href="#s-kyuyo">給与明細</a>
     <a href="#s-help">こまったとき</a>
@@ -358,6 +359,28 @@ body:not([data-view="ask"]) .askbar{display:none}
   </details>
 
   <!-- ========== 棚卸し（2026-12-05） ========== -->
+  <!-- ========== 納品（2026-12-24） ========== -->
+  <details class="sect" id="s-nohin">
+    <summary><span class="ic">🚚</span>
+      <span class="ti">納品<i>届いた商品を在庫に足す</i></span><span class="ar">›</span></summary>
+    <div class="body">
+      <ol class="steps">
+        <li><b>ホーム → 在庫管理 → 上の「🚚 納品」を押す</b></li>
+        <li><b>① 受け取った人を押す</b></li>
+        <li><b>② 届いた商品をさがして押す</b>
+          <span class="sm">番号か名前の一部を打つか、「カテゴリーからえらぶ」で出します。押すと③に入ります。</span></li>
+        <li><b>③ 届いた数を打つ</b>
+          <span class="sm">−／＋でも変えられます。「在庫 40 → 340」のように、足したあとの数が出ます。</span></li>
+        <li><b>「在庫に足す」を押す</b>
+          <span class="sm">その場で在庫が増えます。下の「最近の納品」に残ります。</span></li>
+      </ol>
+      <div class="tip">まちがえて足したときは、<b>「最近の納品」の「取り消す」</b>を押すと、足したぶんが在庫から引かれます。</div>
+      <div class="tip warn"><b>発注の画面で注文した商品</b>には「⚠ 発注中」と出ます。
+        発注の画面で「届いた」を押しても在庫が増えるので、<b>どちらか片方だけ</b>にしてください。</div>
+      <div class="tip">電波が悪くて送れなかったときは、打った中身は残っています。もう一度押せば、二重に足されることはありません。</div>
+    </div>
+  </details>
+
   <details class="sect" id="s-tana">
     <summary><span class="ic">🔢</span>
       <span class="ti">棚卸し<i>月に1回、お店の商品を数える</i></span><span class="ar">›</span></summary>
@@ -365,7 +388,7 @@ body:not([data-view="ask"]) .askbar{display:none}
       <ol class="steps">
         <li><b>自分の携帯のスタッフ用アプリ → 「🔢 棚卸し」を開く</b>
           <span class="sm">3人で同時に数えるときは、この形がいちばん早いです。名前は自動で入ります。<br>
-            お店の iPad から数えるときは <b>ホーム → 在庫管理 → 「🔢 今月の棚卸し」</b>。暗証番号はいりません。
+            お店の iPad から数えるときは <b>ホーム → 在庫管理 → 上の「🔢 棚卸し」→「今月の棚卸し」</b>。暗証番号はいりません。
             そのときだけ、右上の「数える人」で自分の名前をえらびます。</span></li>
         <li><b>商品を押して、テンキーで数を打つ</b>
           <span class="sm">打ち間違えたら <span class="key">← 1字</span>。数がわからなくなったら <span class="key">消す</span>（「まだ」にもどります）。</span></li>
@@ -403,7 +426,7 @@ body:not([data-view="ask"]) .askbar{display:none}
 
       <div class="h4">店長がやること</div>
       <ol class="steps">
-        <li><b>在庫管理 → 「🔒 棚卸しの確認・帳簿との差」を開く</b>
+        <li><b>在庫管理 → 上の「🔢 棚卸し」→「🔒 棚卸しの確認・帳簿との差」を開く</b>
           <span class="sm">ここだけ暗証番号がいります。</span></li>
         <li><b>進み具合・帳簿と違う商品・金額を見る</b>
           <span class="sm">違いが大きい順（仕入れ値の金額で）にならびます。</span></li>

@@ -38,6 +38,70 @@ h3{font-size:13px;color:var(--ink-2);margin:0 0 10px}
 .listlink span{margin-left:auto;color:var(--ink-3);font-size:19px}
 .upd b{font-family:var(--mono);font-weight:600;color:var(--ink-2)}
 
+/* 上のタブ（2026-12-24 竹本さんの指示：分かりにくいので「在庫・納品・棚卸し」に分けた） */
+.top{position:sticky;top:0;z-index:30;background:var(--bg);border-bottom:1px solid var(--line);padding:6px 12px 0}
+.tabs{display:flex;gap:4px;max-width:980px;margin:0 auto}
+.tab{flex:1;border:none;background:transparent;border-bottom:3px solid transparent;padding:11px 4px 11px;
+  font:inherit;font-size:15.5px;color:var(--ink-2);cursor:pointer;white-space:nowrap}
+.tab[aria-selected="true"]{color:var(--ink);border-bottom-color:#2BA55F;font-weight:800}
+.lead{font-size:13px;color:var(--ink-2);line-height:1.8;margin:2px 2px 12px}
+.srch{display:flex;align-items:center;gap:8px;background:var(--surface);border:1px solid var(--line-2);
+  border-radius:12px;padding:0 12px;margin-bottom:12px}
+.srch input{flex:1;border:none!important;background:transparent!important;font-size:16px;padding:12px 0!important;outline:none;min-width:0}
+.srch button{border:none;background:var(--surface-2);border-radius:999px;width:30px;height:30px;font-size:15px;color:var(--ink-2)}
+/* 売れた数の月（在庫のカードの中に小さく置く） */
+.mbar{display:flex;align-items:center;gap:8px;padding:10px 13px;border-bottom:1px solid var(--line);font-size:13px;color:var(--ink-2)}
+.mbar .mon{font-weight:800;color:var(--ink);min-width:7.5em;text-align:center}
+.mbar button{border:1px solid var(--line-2);background:var(--surface);width:38px;height:36px;border-radius:9px;font-size:18px;line-height:1;color:var(--ink-2)}
+.mbar button:disabled{opacity:.3}
+.pill{display:inline-block;font-size:11.5px;font-weight:700;border-radius:999px;padding:2px 9px;background:var(--ng-bg);color:var(--ng);margin-left:8px;vertical-align:2px}
+details.cat>summary .cs b{color:var(--ink);font-weight:700}
+
+/* 納品 */
+.who{display:flex;flex-wrap:wrap;gap:8px}
+.who button{border:1px solid var(--line-2);background:var(--surface);border-radius:999px;padding:10px 18px;
+  font:inherit;font-size:15px;font-weight:700;color:var(--ink);min-height:44px}
+.who button[aria-pressed="true"]{background:#2BA55F;border-color:#2BA55F;color:#fff}
+.who.need button{border-color:var(--am)}
+.selrow{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.selrow select{flex:1;min-width:0;font-size:15px}
+.hits{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--surface)}
+.hits:empty{display:none}
+.hit{display:flex;align-items:center;gap:10px;width:100%;border:none;border-bottom:1px solid var(--line);
+  background:transparent;padding:12px 13px;font:inherit;text-align:left;color:var(--ink);min-height:52px;cursor:pointer}
+.hit:last-child{border-bottom:none}
+.hit .no{font-family:var(--mono);font-size:12px;color:var(--ink-3);min-width:3.2em}
+.hit .nm{flex:1;font-size:15px;font-weight:600;min-width:0}
+.hit .st{font-size:12px;color:var(--ink-3);white-space:nowrap}
+.hit .pl{font-size:20px;color:#2BA55F;font-weight:800;margin-left:4px}
+.hit.in{background:rgba(43,165,95,.07)}
+.hit.in .pl{font-size:13px}
+.more{font-size:12.5px;color:var(--ink-3);padding:10px 13px}
+.cline{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid var(--line)}
+.cline:last-of-type{border-bottom:none}
+.cline .tx{flex:1;min-width:0}
+.cline .nm{font-size:15px;font-weight:700;line-height:1.4}
+.cline .nm i{font-style:normal;font-family:var(--mono);font-size:12px;color:var(--ink-3);font-weight:400;margin-right:6px}
+.cline .sb{font-size:12.5px;color:var(--ink-3);margin-top:2px}
+.cline .sb b{color:#2BA55F;font-family:var(--mono)}
+.cline .od{flex-basis:100%;order:3;font-size:12px;color:var(--am);background:var(--am-bg);border-radius:8px;padding:6px 9px;margin-top:6px;line-height:1.6}
+.qty{display:flex;align-items:center;gap:4px;flex:0 0 auto}
+.qty button{width:44px;height:44px;border:1px solid var(--line-2);background:var(--surface);border-radius:10px;font-size:20px;line-height:1;color:var(--ink)}
+.qty input{width:64px;height:44px;text-align:center;font-family:var(--mono);font-size:18px!important;font-weight:700;padding:0!important}
+.cline .rm{border:none;background:transparent;color:var(--ink-3);font-size:20px;width:34px;height:44px}
+.go{width:100%;margin-top:14px;padding:15px;font-size:17px;border-radius:12px}
+.er{color:var(--ng);font-size:13px;font-weight:700;margin-top:8px}
+.log{padding:12px 0;border-bottom:1px solid var(--line)}
+.log:last-child{border-bottom:none}
+.log .hd{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--ink-2)}
+.log .hd b{color:var(--ink)}
+.log .hd .btn{margin-left:auto}
+.log .ls{font-size:14px;line-height:1.8;margin-top:4px}
+.log .ls span{white-space:nowrap;margin-right:12px}
+.log .ls b{color:#2BA55F;font-family:var(--mono)}
+.log.off .ls{color:var(--ink-3);text-decoration:line-through}
+.log .off{font-size:12px;color:var(--ng);font-weight:700}
+
 /* 表 */
 table{width:100%;border-collapse:collapse;font-size:13.5px}
 th,td{padding:9px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
@@ -102,45 +166,87 @@ textarea.cp{width:100%;margin-top:10px;font-family:var(--mono);font-size:12px;li
 <script src="../shared/lock.js"></script>
 <a class="homebar" href="../">← ホーム<span>在庫管理</span></a>
 
-<main>
-  <div class="monbar">
-    <button type="button" id="monPrev" aria-label="前の月">‹</button>
-    <div class="mon" id="monLbl">—</div>
-    <button type="button" id="monNext" aria-label="次の月">›</button>
-  </div>
-  <div class="monhint" id="monHint"></div>
-  <div class="upd">更新日時：<b id="upd">—</b></div>
-  <!-- 月次の棚卸し。スタッフが数える（その場で在庫になる）→ 店長が確かめる -->
-  <a class="listlink" href="./count.html">🔢 今月の棚卸し（数を打つ・だれでも） <span>›</span></a>
-  <a class="listlink" href="./review.html">🔒 棚卸しの確認・帳簿との差（店長） <span>›</span></a>
-  <!-- 2026-12-12 竹本さんの指示で隠した。ページは残してあるので ./list.html で開ける
-  <a class="listlink" href="./list.html">📋 棚卸しリスト（番号順の一覧） <span>›</span></a> -->
+<header class="top"><div class="tabs" role="tablist">
+  <button class="tab" data-v="zai" aria-selected="true">📦 在庫</button>
+  <button class="tab" data-v="nohin" aria-selected="false">🚚 納品</button>
+  <button class="tab" data-v="tana" aria-selected="false">🔢 棚卸し</button>
+</div></header>
 
+<main>
   <div id="noneCard" hidden><div class="card"><div class="sec">
     <div class="empty" id="noneMsg"></div>
   </div></div></div>
 
-  <div id="body" hidden>
-    <div class="card" id="repCard" hidden>
-      <div class="card-h"><h2>月次の販売報告</h2><span class="hint" id="repCount"></span></div>
-      <div class="sec">
-        <div id="repBox"></div>
-      </div>
-    </div>
+  <!-- ========== 在庫 ========== -->
+  <section id="v-zai">
+    <div class="srch"><span aria-hidden="true">🔍</span>
+      <input type="search" id="zq" placeholder="商品の番号か名前でさがす" autocomplete="off" enterkeyhint="search">
+      <button type="button" id="zqx" aria-label="消す" hidden>✕</button></div>
 
-    <div class="card">
-      <div class="card-h"><h2>カテゴリーごとの在庫</h2><span class="hint" id="catCount"></span></div>
-      <div class="sec">
-        <div id="cats"></div>
-        <p class="note">カテゴリーを押すと、その中の商品が出ます。<br>
-          <b>在庫</b>は<a href="../settings/#item">設定 → 商品</a>の「店舗にある数」です。
-          お会計をすると自動で減ります。数が合わないときは、上の<b>「今月の棚卸し」</b>で数を打つと、その場で在庫が直ります。<br>
-          <b>売れた数</b>と<b>売上</b>は、上で選んでいる月のぶんです。打ち消したお会計は入っていません。<br>
-          赤い行は、<b>いつもの数</b>より少なくなっているもの（<b>足りない数</b>が1つ以上）です。
-          注文は<a href="../order/">発注</a>の画面からできます。</p>
+    <div id="body" hidden>
+      <div class="card">
+        <div class="card-h"><h2 id="catTitle">カテゴリーごとの在庫</h2><span class="hint" id="catCount"></span></div>
+        <div class="mbar"><span>売れた数の月</span>
+          <button type="button" id="monPrev" aria-label="前の月">‹</button>
+          <span class="mon" id="monLbl">—</span>
+          <button type="button" id="monNext" aria-label="次の月">›</button></div>
+        <div class="sec">
+          <div id="cats"></div>
+          <p class="note">カテゴリーを押すと、その中の商品が出ます。<br>
+            <b>在庫</b>は、いまお店にある数です。お会計をすると自動で減り、<b>「納品」</b>のタブで入れると増えます。
+            数が合わないときは<b>「棚卸し」</b>のタブから数え直してください。<br>
+            <b>売れた数・売上</b>は、上で選んだ月のぶんです（直近6か月まで選べます）。<br>
+            <b style="color:var(--ng)">赤い行</b>は、いつも置いておきたい数より少ない商品です。注文は<a href="../order/">発注</a>の画面からできます。</p>
+        </div>
+      </div>
+
+      <div class="card" id="repCard" hidden>
+        <div class="card-h"><h2>月次の販売報告</h2><span class="hint" id="repCount"></span></div>
+        <div class="sec">
+          <div id="repBox"></div>
+        </div>
       </div>
     </div>
-  </div>
+    <div class="upd">最後に受け取った時刻：<b id="upd">—</b></div>
+  </section>
+
+  <!-- ========== 納品（2026-12-24） ========== -->
+  <section id="v-nohin" hidden>
+    <p class="lead">届いた商品の数を打って<b>「在庫に足す」</b>を押すと、その場で在庫が増えます。</p>
+    <div class="card"><div class="card-h"><h2>① 受け取った人</h2></div>
+      <div class="sec"><div class="who" id="nhWho"></div></div></div>
+
+    <div class="card"><div class="card-h"><h2>② 届いた商品をえらぶ</h2></div>
+      <div class="sec">
+        <div class="srch" style="margin-bottom:10px"><span aria-hidden="true">🔍</span>
+          <input type="search" id="nq" placeholder="番号か名前でさがす" autocomplete="off" enterkeyhint="search">
+          <button type="button" id="nqx" aria-label="消す" hidden>✕</button></div>
+        <div class="selrow"><select id="ncat" aria-label="カテゴリーからえらぶ"><option value="">カテゴリーからえらぶ…</option></select></div>
+        <div class="hits" id="nhits"></div>
+      </div></div>
+
+    <div class="card"><div class="card-h"><h2>③ 届いた数</h2><span class="hint" id="cartN"></span></div>
+      <div class="sec">
+        <div id="cart"></div>
+        <div class="er" id="nhErr" hidden></div>
+        <button type="button" class="btn primary go" id="nhGo" disabled>在庫に足す</button>
+      </div></div>
+
+    <div class="card"><div class="card-h"><h2>最近の納品</h2><span class="hint">この31日</span></div>
+      <div class="sec"><div id="nhLog"><div class="empty">読み込んでいます…</div></div>
+        <p class="note">まちがえて足したときは<b>「取り消す」</b>を押すと、足したぶんが在庫から引かれます。</p></div></div>
+  </section>
+
+  <!-- ========== 棚卸し ========== -->
+  <section id="v-tana" hidden>
+    <p class="lead">月に1回、お店の商品を数えて、在庫の数を本当の数に合わせます。</p>
+    <!-- 月次の棚卸し。スタッフが数える（その場で在庫になる）→ 店長が確かめる -->
+    <a class="listlink" href="./count.html">🔢 今月の棚卸し（数を打つ・だれでも） <span>›</span></a>
+    <a class="listlink" href="./review.html">🔒 棚卸しの確認・帳簿との差（店長） <span>›</span></a>
+    <!-- 2026-12-12 竹本さんの指示で隠した。ページは残してあるので ./list.html で開ける
+    <a class="listlink" href="./list.html">📋 棚卸しリスト（番号順の一覧） <span>›</span></a> -->
+    <p class="note">数えた数は、打ったその場で在庫になります。帳簿とどれだけ違ったかは、店長が「確認」の画面で見ます。</p>
+  </section>
 </main>
 
 <script src="../shared/sync.js"></script>
@@ -191,7 +297,6 @@ function syncMon(){
   $("#monLbl").textContent=pick.y+"年"+pick.m+"月";
   $("#monPrev").disabled=(i<=0);
   $("#monNext").disabled=(i>=ks.length-1);
-  $("#monHint").textContent="直近"+SPAN+"か月から選べます。先月ぶんを出すときは ‹ で戻ってください";
 }
 $("#monPrev").addEventListener("click",function(){ stepMon(-1) });
 $("#monNext").addEventListener("click",function(){ stepMon(1) });
@@ -204,7 +309,7 @@ function stepMon(d){
 function monthPre(k){ return k.y+"-"+pad2(k.m) }
 
 /* ---------- 受け取る ---------- */
-var rows=[], items=[], cats=[], busy=false;
+var rows=[], items=[], cats=[], busy=false, noConn=false;
 async function load(quiet){
   if(busy) return;
   busy=true;
@@ -212,7 +317,7 @@ async function load(quiet){
     var r0=range();
     var r=await Sales.rows(r0.from,r0.to);
     if(!r.connected){
-      $("#body").hidden=true; $("#noneCard").hidden=false;
+      $("#body").hidden=true; $("#noneCard").hidden=false; noConn=true;
       $("#noneMsg").innerHTML='まだ置き場所につないでいません。<br>'+
         '<a href="../settings/#conn">設定 → 置き場所</a>でつないでください。';
       $("#upd").textContent="—";
@@ -226,6 +331,7 @@ async function load(quiet){
       pad2(d.getHours())+":"+pad2(d.getMinutes())+":"+pad2(d.getSeconds());
     syncMon();
     render();
+    renderNohin();
   }catch(e){
     $("#body").hidden=true; $("#noneCard").hidden=false;
     $("#noneMsg").textContent="受け取れませんでした："+((e&&e.message)||"");
@@ -424,6 +530,17 @@ function copyRep(){
   }else fallback();
 }
 
+/* 番号・名前でさがす（2026-12-24）。全角の数字や大文字小文字の違いは気にしない */
+function norm(t){ return String(t||"").normalize("NFKC").toLowerCase().replace(/\s+/g,"") }
+function match(it,q){
+  if(!q) return true;
+  var no=norm(it.no), nm=norm(it.name);
+  return (/^[0-9]+$/.test(q) ? (no===q||no.indexOf(q)===0) : false) || nm.indexOf(q)>=0 || no.indexOf(q)>=0;
+}
+var zq="";
+$("#zq").addEventListener("input",function(){ zq=norm(this.value); $("#zqx").hidden=!this.value; renderCats() });
+$("#zqx").addEventListener("click",function(){ $("#zq").value=""; zq=""; this.hidden=true; renderCats(); $("#zq").focus() });
+
 /* カテゴリーごとの在庫。押すと中の商品が出る。 */
 function renderCats(){
   var sold=soldOf();
@@ -433,8 +550,11 @@ function renderCats(){
     $("#catCount").textContent="";
     return;
   }
-  var gs=groups(items), low=items.filter(isLow).length;
-  $("#catCount").textContent=items.length+"点"+(low?" ・ 在庫少 "+low:"");
+  var list=items.filter(function(it){ return match(it,zq) });
+  var gs=groups(list), low=items.filter(isLow).length;
+  $("#catTitle").textContent=zq?"さがした結果":"カテゴリーごとの在庫";
+  $("#catCount").textContent=zq?(list.length+"件"):(items.length+"商品"+(low?" ・ 少ない "+low:""));
+  if(zq&&!list.length){ $("#cats").innerHTML='<div class="empty">見つかりませんでした。番号か、名前の一部を打ってください。</div>'; return }
   $("#cats").innerHTML=gs.map(function(g){
     var st=0, hasSt=false, sq=0, sa=0, lw=0, body="";
     g.list.forEach(function(it){
@@ -450,10 +570,11 @@ function renderCats(){
         '<td class="n'+(q?"":" z")+'">'+(q?yen(a):"—")+'</td>'+
       '</tr>';
     });
-    var sum=g.list.length+"点"+(hasSt?" ・ 在庫 "+st:"")+
-      (sq?" ・ この月 "+sq+"点 "+yen(sa):"")+(lw?" ・ 在庫少 "+lw:"");
-    return '<details class="cat" '+(open["cat:"+g.cat]?"open":"")+' data-k="cat:'+esc(g.cat)+'">'+
-      '<summary><span class="ct"><span class="cn'+(g.cat?"":" none")+'">'+esc(g.cat||"（未分類）")+'</span>'+
+    var sum=g.list.length+'商品'+(hasSt?' ・ 在庫 <b>'+st+'</b>個':'')+'<br>'+
+      pick.m+'月に売れた '+(sq?'<b>'+sq+'</b>個 ・ '+yen(sa):'—');
+    return '<details class="cat" '+((zq||open["cat:"+g.cat])?"open":"")+' data-k="cat:'+esc(g.cat)+'">'+
+      '<summary><span class="ct"><span class="cn'+(g.cat?"":" none")+'">'+esc(g.cat||"（未分類）")+
+      (lw?'<span class="pill">少ない '+lw+'</span>':'')+'</span>'+
       '<span class="cs">'+sum+'</span></span></summary>'+
       '<div class="in"><div class="tw"><table>'+
       '<thead><tr><th>No</th><th>商品</th><th class="n">在庫</th>'+
@@ -465,8 +586,224 @@ function renderCats(){
 document.addEventListener("toggle",function(e){
   var d=e.target;
   if(!d||!d.classList||!d.classList.contains("cat")) return;
+  if(zq&&d.dataset.k.indexOf("cat:")===0) return;   /* さがしているあいだは全部開くので、覚えない */
   open[d.dataset.k]=d.open;
 },true);
+
+/* ---------- タブ ---------- */
+var view="zai";
+function show(v){
+  if(["zai","nohin","tana"].indexOf(v)<0) v="zai";
+  view=v;
+  document.querySelectorAll(".tab").forEach(function(t){ t.setAttribute("aria-selected",String(t.dataset.v===v)) });
+  ["zai","nohin","tana"].forEach(function(x){ $("#v-"+x).hidden=(x!==v) });
+  $("#noneCard").style.display=(v==="tana")?"none":"";
+  try{ sessionStorage.setItem("stock.tab",v); history.replaceState(null,"",v==="zai"?location.pathname:"#"+v) }catch(e){}
+  if(v==="nohin"){ renderNohin(); loadLog() }
+  window.scrollTo(0,0);
+}
+document.querySelector(".tabs").addEventListener("click",function(e){
+  var b=e.target.closest(".tab[data-v]"); if(b) show(b.dataset.v);
+});
+
+/* ---------- 納品（2026-12-24 竹本さんの指示） ----------
+   ・受け取った人をえらぶ → 商品をさがして押す → 数を打つ → 「在庫に足す」
+   ・送る前の中身はこの端末に残す（ほかの画面に行っても消えない）
+   ・1回の納品に id を付けて送る。電波が悪くて送り直しても、在庫は1回しか増えない
+   ・発注の画面で出したまま届いていない注文に入っている商品には、印を出す。
+     発注の「届いた」でも在庫が増えるので、両方でやると二重になるため */
+var K_NH="stock.nohin.draft", K_NHBY="stock.nohin.by";
+var nh=(function(){ var v=null; try{ v=JSON.parse(localStorage.getItem(K_NH)) }catch(e){} return (v&&Array.isArray(v.lines))?v:{id:"",lines:[]} })();
+var nhBy=""; try{ nhBy=localStorage.getItem(K_NHBY)||"" }catch(e){}
+var nhq="", nhCat="", nhBusy=false, pend={}, logRows=null;
+function newNhId(){ return "nh"+Date.now().toString(36)+Math.random().toString(36).slice(2,7) }
+function saveNh(){ try{ localStorage.setItem(K_NH,JSON.stringify(nh)) }catch(e){} }
+function itemById(id){ for(var i=0;i<items.length;i++) if(items[i].id===id) return items[i]; return null }
+function staffList(){
+  var hid=DB.hidden||[];
+  return (DB.staff||[]).filter(function(s){ return hid.indexOf(s.name)<0 })
+    .map(function(s){ return String(s.disp||s.name||"").trim() }).filter(function(n){ return n });
+}
+function nhErr(m){ $("#nhErr").hidden=!m; $("#nhErr").textContent=m||"" }
+
+function renderNohin(){
+  /* 受け取った人 */
+  var names=staffList();
+  if(nhBy&&names.indexOf(nhBy)<0) names.push(nhBy);
+  if(names.indexOf("店長")<0) names.push("店長");
+  $("#nhWho").innerHTML=names.map(function(n){
+    return '<button type="button" data-by="'+esc(n)+'" aria-pressed="'+(n===nhBy)+'">'+esc(n)+'</button>' }).join("");
+  /* カテゴリー */
+  var sel=$("#ncat"), gs=groups(items);
+  sel.innerHTML='<option value="">カテゴリーからえらぶ…</option>'+gs.map(function(g){
+    return '<option value="'+esc(g.cat)+'"'+(g.cat===nhCat?" selected":"")+'>'+esc(g.cat||"（未分類）")+'（'+g.list.length+'）</option>' }).join("");
+  renderHits(); renderCart();
+}
+function renderHits(){
+  var box=$("#nhits");
+  if(!nhq&&!nhCat){ box.innerHTML=""; return }
+  var inCart={}; nh.lines.forEach(function(l){ inCart[l.id]=l.q });
+  var list=items.filter(function(it){ return (nhq?match(it,nhq):true)&&(nhCat&&!nhq?String(it.cat||"")===nhCat:true) }).sort(byNo);
+  var max=60, h=list.slice(0,max).map(function(it){
+    var st=numOf(it.stock), c=inCart[it.id];
+    return '<button type="button" class="hit'+(c!=null?" in":"")+'" data-add="'+esc(it.id)+'">'+
+      '<span class="no">'+esc(it.no||"")+'</span><span class="nm">'+esc(it.name)+'</span>'+
+      '<span class="st">在庫 '+(st===null?"—":st)+'</span>'+
+      '<span class="pl">'+(c!=null?"＋"+c+" 入れた":"＋")+'</span></button>' }).join("");
+  if(!list.length) h='<div class="more">見つかりませんでした。番号か、名前の一部を打ってください。</div>';
+  else if(list.length>max) h+='<div class="more">ほかに '+(list.length-max)+'件あります。もう少しくわしく打ってください。</div>';
+  box.innerHTML=h;
+}
+function cartSum(){ var n=0; nh.lines.forEach(function(l){ n+=l.q }); return n }
+function renderCart(){
+  var box=$("#cart");
+  if(!nh.lines.length){
+    box.innerHTML='<div class="empty">まだありません。上でさがして、届いた商品を押してください。</div>';
+  }else{
+    box.innerHTML=nh.lines.map(function(l,i){
+      var it=itemById(l.id), st=it?numOf(it.stock):null, od=pend[l.id];
+      return '<div class="cline" data-i="'+i+'"><div class="tx">'+
+        '<div class="nm"><i>'+esc(it?it.no:"")+'</i>'+esc(it?it.name:"（消された商品）")+'</div>'+
+        '<div class="sb">在庫 '+(st===null?"—":st)+' → <b>'+((st||0)+l.q)+'</b></div>'+
+        '</div>'+
+        (od?'<div class="od">⚠ 発注中の注文に入っています（'+esc(od)+'）。<br>'+
+          '発注の画面で「届いた」を押すと、そちらでも在庫が増えます。<b>どちらか片方だけ</b>にしてください。</div>':'')+
+        '<div class="qty"><button type="button" data-dq="-1" aria-label="1つ減らす">−</button>'+
+        '<input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="4" value="'+l.q+'" data-q aria-label="届いた数">'+
+        '<button type="button" data-dq="1" aria-label="1つ増やす">＋</button></div>'+
+        '<button type="button" class="rm" data-rm aria-label="外す">✕</button></div>' }).join("");
+  }
+  var n=cartSum();
+  $("#cartN").textContent=nh.lines.length?(nh.lines.length+"品 ・ "+n+"個"):"";
+  var go=$("#nhGo");
+  go.disabled=nhBusy||!nh.lines.length||!nhBy||noConn;
+  go.textContent=nhBusy?"送っています…":(nh.lines.length?"在庫に足す（"+nh.lines.length+"品 ・ "+n+"個）":"在庫に足す");
+  $("#nhWho").classList.toggle("need",!nhBy&&nh.lines.length>0);
+}
+/* 中身を変えたら、新しい納品として送る（前に送りかけたものとは別にする） */
+function touched(){ nh.id=newNhId(); saveNh(); nhErr("") }
+function addItem(id){
+  for(var i=0;i<nh.lines.length;i++) if(nh.lines[i].id===id){ nh.lines[i].q=Math.min(9999,nh.lines[i].q+1); touched(); renderHits(); renderCart(); return }
+  nh.lines.push({id:id,q:1}); touched(); renderHits(); renderCart();
+  var ins=document.querySelectorAll("#cart [data-q]"), el=ins[ins.length-1];
+  if(el){ el.focus(); el.select() }      /* そのまま数を打てるように */
+}
+$("#nhWho").addEventListener("click",function(e){
+  var b=e.target.closest("[data-by]"); if(!b) return;
+  nhBy=b.dataset.by; try{ localStorage.setItem(K_NHBY,nhBy) }catch(e2){}
+  renderNohin(); nhErr("");
+});
+$("#nq").addEventListener("input",function(){ nhq=norm(this.value); $("#nqx").hidden=!this.value; renderHits() });
+$("#nqx").addEventListener("click",function(){ $("#nq").value=""; nhq=""; this.hidden=true; renderHits(); $("#nq").focus() });
+$("#ncat").addEventListener("change",function(){ nhCat=this.value; $("#nq").value=""; nhq=""; $("#nqx").hidden=true; renderHits() });
+$("#nhits").addEventListener("click",function(e){ var b=e.target.closest("[data-add]"); if(b) addItem(b.dataset.add) });
+$("#cart").addEventListener("click",function(e){
+  var row=e.target.closest(".cline"); if(!row) return;
+  var i=+row.dataset.i, l=nh.lines[i]; if(!l) return;
+  var b=e.target.closest("[data-dq]");
+  if(b){ l.q=Math.max(1,Math.min(9999,l.q+(+b.dataset.dq))); touched(); renderCart(); renderHits(); return }
+  if(e.target.closest("[data-rm]")){ nh.lines.splice(i,1); touched(); renderCart(); renderHits() }
+});
+/* 打つたびに数を入れる（1〜9999）。空や0のまま離れたら1にもどす */
+$("#cart").addEventListener("input",function(e){
+  if(!e.target.matches("[data-q]")) return;
+  var row=e.target.closest(".cline"), l=nh.lines[+row.dataset.i]; if(!l) return;
+  var v=String(e.target.value).normalize("NFKC").replace(/[^0-9]/g,"").slice(0,4);
+  if(e.target.value!==v) e.target.value=v;
+  var n=parseInt(v,10);
+  if(n>0){ l.q=n; touched();
+    var it=itemById(l.id), st=it?numOf(it.stock):null;
+    row.querySelector(".sb").innerHTML='在庫 '+(st===null?"—":st)+' → <b>'+((st||0)+n)+'</b>';
+    var c=cartSum(); $("#cartN").textContent=nh.lines.length+"品 ・ "+c+"個";
+    if(!nhBusy) $("#nhGo").textContent="在庫に足す（"+nh.lines.length+"品 ・ "+c+"個）";
+  }
+});
+$("#cart").addEventListener("focusout",function(e){
+  if(e.target.matches("[data-q]")){ renderCart(); renderHits() }
+});
+$("#nhGo").addEventListener("click",async function(){
+  if(nhBusy||!nh.lines.length) return;
+  if(!nhBy){ nhErr("①で、受け取った人をえらんでください。"); return }
+  var lines=nh.lines.filter(function(l){ return itemById(l.id) });
+  var txt=lines.map(function(l){ var it=itemById(l.id); return "　"+it.name+"　＋"+l.q }).join("\n");
+  if(!confirm("在庫に足します（受け取った人："+nhBy+"）\n\n"+txt)) return;
+  if(!nh.id) nh.id=newNhId();
+  nhBusy=true; nhErr(""); saveNh(); renderCart();
+  try{
+    await Sync.nohinPut(nh.id,nhBy,lines.map(function(l){ return {id:l.id,q:l.q} }));
+    nh={id:"",lines:[]}; saveNh();
+    $("#nq").value=""; nhq=""; $("#nqx").hidden=true;
+    toast("在庫に足しました");
+    nhBusy=false;
+    try{ items=await pullItems(); await applyRep() }catch(e2){}
+    render(); renderNohin(); loadLog();
+  }catch(e){
+    nhBusy=false;
+    var c=e&&e.code;
+    nhErr(c==="no_function"?"納品の準備がまだです。店長に「SQLを流して」と伝えてください。":
+      c==="bad_input"?"送れませんでした。消された商品が入っていないか見てください。":
+      "つながりませんでした。中身は残してあるので、もう一度押してください。");
+    renderCart();
+  }
+});
+
+/* 最近の納品 */
+function md(ms){
+  var d=new Date(ms), w="日月火水木金土"[d.getDay()];
+  return (d.getMonth()+1)+"/"+d.getDate()+"("+w+") "+pad2(d.getHours())+":"+pad2(d.getMinutes());
+}
+function renderLog(){
+  var box=$("#nhLog");
+  if(logRows===null) return;
+  if(!logRows.length){ box.innerHTML='<div class="empty">この31日の納品はありません。</div>'; return }
+  box.innerHTML=logRows.map(function(r){
+    var n=0; (r.lines||[]).forEach(function(l){ n+=Number(l.q)||0 });
+    return '<div class="log'+(r.undone?" off":"")+'"><div class="hd"><span>'+esc(md(r.at))+'</span><b>'+esc(r.by)+'</b>'+
+      '<span>'+(r.lines||[]).length+'品 ・ '+n+'個</span>'+
+      (r.undone?'':'<button type="button" class="btn sm" data-undo="'+esc(r.id)+'">取り消す</button>')+'</div>'+
+      '<div class="ls">'+(r.lines||[]).map(function(l){ return '<span>'+esc(l.name)+' <b>＋'+l.q+'</b></span>' }).join("")+'</div>'+
+      (r.undone?'<div class="off">取り消しました（'+esc(md(r.undone))+(r.undone_by?" "+esc(r.undone_by):"")+'）</div>':'')+
+    '</div>' }).join("");
+}
+async function loadLog(){
+  if(noConn||!window.Sync) return;
+  try{ var r=await Sync.nohinList(31); logRows=r.items||[]; renderLog() }
+  catch(e){
+    $("#nhLog").innerHTML='<div class="empty">'+(e&&e.code==="no_function"?
+      "納品の準備がまだです。店長に「SQLを流して」と伝えてください。":"読み込めませんでした。")+'</div>';
+  }
+  /* 発注中の注文（店長用キーがあるときだけ見られる。見られなければ印は出さない） */
+  try{
+    var o=await Sync.ordersGet(), p={};
+    (o.items||[]).forEach(function(x){
+      if(x.status!=="sent") return;
+      var d=String(x.at||"").slice(5,10).replace("-","/").replace(/^0/,"").replace("/0","/");
+      (x.lines||[]).forEach(function(l){
+        if(!l.id||!(Number(l.qty)>0)) return;
+        p[l.id]=(p[l.id]?p[l.id]+"、":"")+d+"に"+(x.vname?x.vname+"へ":"")+l.qty+"個";
+      });
+    });
+    pend=p; renderCart();
+  }catch(e){}
+}
+$("#nhLog").addEventListener("click",async function(e){
+  var b=e.target.closest("[data-undo]"); if(!b) return;
+  var r=(logRows||[]).filter(function(x){ return x.id===b.dataset.undo })[0]; if(!r) return;
+  var who2=nhBy||"";
+  if(!confirm(md(r.at)+" "+r.by+" の納品を取り消しますか？\n足したぶんを在庫から引きます：\n\n"+
+    (r.lines||[]).map(function(l){ return "　"+l.name+"　−"+l.q }).join("\n"))) return;
+  b.disabled=true;
+  try{
+    await Sync.nohinUndo(r.id,who2);
+    toast("取り消しました");
+    try{ items=await pullItems(); await applyRep() }catch(e2){}
+    render(); renderNohin(); loadLog();
+  }catch(e3){
+    b.disabled=false;
+    if(e3&&e3.code==="bad_input"){ toast("もう取り消してありました"); loadLog(); return }
+    toast("つながりませんでした");
+  }
+});
 
 var toastEl=null,tt=null;
 function toast(m){
@@ -475,9 +812,14 @@ function toast(m){
   clearTimeout(tt); tt=setTimeout(function(){ toastEl.hidden=true },3000);
 }
 document.addEventListener("visibilitychange",function(){
-  if(document.visibilityState==="visible") load(true);
+  if(document.visibilityState==="visible"){ load(true); if(view==="nohin") loadLog() }
 });
 syncMon();
+(function(){
+  var h=(location.hash||"").slice(1), v=h;
+  if(!v){ try{ v=sessionStorage.getItem("stock.tab")||"" }catch(e){} }
+  show(v||"zai");
+})();
 load(true);
 })();
 </script>

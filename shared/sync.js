@@ -255,6 +255,16 @@
     tanaCount: function (ym, rows) {
       return rpc("tana_count", { p_code: root.Sync.tanaKey(), p_ym: ym, p_rows: rows || [] });
     },
+    /* 納品（2026-12-24）。棚卸しと同じく、合言葉でも店長用キーでも通る */
+    nohinPut: function (id, by, lines) {
+      return rpc("nohin_put", { p_code: root.Sync.tanaKey(), p_id: id, p_by: by || "", p_lines: lines || [] });
+    },
+    nohinList: function (days) {
+      return rpc("nohin_list", { p_code: root.Sync.tanaKey(), p_days: days || 31 });
+    },
+    nohinUndo: function (id, by) {
+      return rpc("nohin_undo", { p_code: root.Sync.tanaKey(), p_id: id, p_by: by || "" });
+    },
     /* 数え直しを頼む・取り消す。店長用キーだけ */
     tanaRecount: function (ym, ids, on) {
       return rpc("tana_recount", { p_key: (CFG && CFG.key) || "", p_ym: ym, p_ids: ids || [], p_on: !!on });

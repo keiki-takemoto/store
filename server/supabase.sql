@@ -1945,6 +1945,100 @@ grant execute on function den_del(text, text)                       to anon, aut
 
 
 -- ========================================================================
+-- 納品（2026-12-24）。在庫管理の「納品」タブから、届いた数を在庫に足す
+--   1回の納品 = 1行。同じ id を2回送っても、在庫は1回しか足さない（電波が悪くて送り直したとき）
+--   「取り消す」と、足したぶんを在庫から引いて、取り消した印を付ける（行は残す）
+--   lines = [{id, name, no, q}]  name / no は納品したときの名前（あとで商品名を変えても記録は変わらない）
+--   店のiPad（店長用キー）からも、合言葉からも使える（棚卸しと同じ）
+-- ========================================================================
+create table if not exists store_nohin (
+  id         text primary key,
+  by_name    text not null default '',
+  lines      jsonb not null default '[]'::jsonb,
+  created_at timestamptz not null default now(),
+  undone_at  timestamptz,
+  undone_by  text not null default ''
+);
+create index if not exists store_nohin_at on store_nohin (created_at);
+alter table store_nohin enable row level security;
+
+-- 納品を入れて、在庫に足す
+create or replace function nohin_put(p_code text, p_id text, p_by text, p_lines jsonb)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare v_by text := left(btrim(coalesce(p_by,'')), 30); v_lines jsonb; v_n int; v_ok int;
+begin
+  if not (code_ok(p_code) or admin_ok(p_code)) then raise exception 'bad_code'; end if;
+  if coalesce(p_id,'') = '' or length(p_id) > 40 or v_by = '' then raise exception 'bad_input'; end if;
+  if p_lines is null or jsonb_typeof(p_lines) <> 'array' then raise exception 'bad_input'; end if;
+  v_n := jsonb_array_length(p_lines);
+  if v_n < 1 or v_n > 200 then raise exception 'bad_input'; end if;
+  -- 数は 1〜9999 の整数だけ。同じ商品が2行あれば足してまとめる
+  if exists (select 1 from jsonb_array_elements(p_lines) x
+              where coalesce(x->>'q','') !~ '^[0-9]{1,4}$' or (x->>'q')::int < 1) then
+    raise exception 'bad_input';
+  end if;
+  select coalesce(jsonb_agg(jsonb_build_object('id', i.id, 'name', i.name, 'no', i.no, 'q', t.q) order by i.no, i.name), '[]'::jsonb),
+         count(*)
+    into v_lines, v_ok
+    from (select x->>'id' as id, sum((x->>'q')::int)::int as q
+            from jsonb_array_elements(p_lines) x group by 1) t
+    join store_items i on i.id = t.id and not i.deleted;
+  -- 消された商品が混じっていたら、全部やめる（足したつもりで足りていない、を防ぐ）
+  if v_ok <> (select count(distinct x->>'id') from jsonb_array_elements(p_lines) x) then
+    raise exception 'bad_input';
+  end if;
+  insert into store_nohin (id, by_name, lines) values (p_id, v_by, v_lines)
+    on conflict (id) do nothing;
+  if not found then return jsonb_build_object('ok', true, 'dup', true); end if;
+  update store_items i
+     set stock = coalesce(i.stock, 0) + (l->>'q')::int, updated_at = now()
+    from jsonb_array_elements(v_lines) l
+   where i.id = l->>'id';
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- 最近の納品（新しい順に100件まで）
+create or replace function nohin_list(p_code text, p_days int default 31)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare v jsonb;
+begin
+  if not (code_ok(p_code) or admin_ok(p_code)) then raise exception 'bad_code'; end if;
+  select coalesce(jsonb_agg(r.o order by r.at desc), '[]'::jsonb) into v from (
+    select n.created_at as at, jsonb_build_object(
+             'id', n.id, 'by', n.by_name, 'lines', n.lines,
+             'at', (extract(epoch from n.created_at) * 1000)::bigint,
+             'undone', case when n.undone_at is null then null
+                       else (extract(epoch from n.undone_at) * 1000)::bigint end,
+             'undone_by', n.undone_by) as o
+      from store_nohin n
+     where n.created_at > now() - make_interval(days => least(greatest(coalesce(p_days, 31), 1), 400))
+     order by n.created_at desc
+     limit 100) r;
+  return jsonb_build_object('ok', true, 'items', v);
+end $$;
+
+-- 納品を取り消す。足したぶんを在庫から引く（2回押しても1回しか引かない）
+create or replace function nohin_undo(p_code text, p_id text, p_by text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare v_lines jsonb;
+begin
+  if not (code_ok(p_code) or admin_ok(p_code)) then raise exception 'bad_code'; end if;
+  select lines into v_lines from store_nohin where id = p_id and undone_at is null for update;
+  if v_lines is null then raise exception 'bad_input'; end if;   -- 無いか、もう取り消してある
+  update store_nohin set undone_at = now(), undone_by = left(btrim(coalesce(p_by,'')), 30) where id = p_id;
+  update store_items i
+     set stock = coalesce(i.stock, 0) - (l->>'q')::int, updated_at = now()
+    from jsonb_array_elements(v_lines) l
+   where i.id = l->>'id';
+  return jsonb_build_object('ok', true);
+end $$;
+
+grant execute on function nohin_put(text, text, text, jsonb) to anon, authenticated;
+grant execute on function nohin_list(text, int)               to anon, authenticated;
+grant execute on function nohin_undo(text, text, text)        to anon, authenticated;
+
+
+-- ========================================================================
 -- 中だけで使う関数を、外から呼べないようにする（2026-12-21）
 -- Supabase は、新しく作った関数を anon / authenticated に自動で開放する。
 -- 上のほうの「from public」だけでは、その自動のぶんが残ってしまうので、
