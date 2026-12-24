@@ -334,6 +334,12 @@
     denSeen: function (id, name, on) {
       return rpc("den_seen", { p_code: root.Sync.denKey(), p_id: id, p_name: name || "", p_on: !!on });
     },
+    denPhotoPut: function (id, idx, name, data) {
+      return rpc("den_photo_put", { p_code: root.Sync.denKey(), p_den: id, p_idx: idx, p_name: name || "", p_data: data });
+    },
+    denPhoto: function (id, idx) {
+      return rpc("den_photo", { p_code: root.Sync.denKey(), p_den: id, p_idx: idx });
+    },
     denDel: function (id) {
       return rpc("den_del", { p_code: root.Sync.denKey(), p_id: id });
     },

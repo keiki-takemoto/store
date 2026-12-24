@@ -1787,6 +1787,17 @@ create index if not exists store_dengon_at on store_dengon (created_at);
 alter table store_dengon enable row level security;
 -- ポリシーは作らない ＝ 表への直接の読み書きは全部拒否される。
 
+-- 伝言に付けた写真（2026-12-24）。1つの伝言に4枚まで。アプリで小さくしてから入れる（1枚 約200KB）
+create table if not exists store_den_photos (
+  den_id     text not null,
+  idx        int  not null,
+  by_key     text not null default '',
+  data       text not null default '',
+  created_at timestamptz not null default now(),
+  primary key (den_id, idx)
+);
+alter table store_den_photos enable row level security;
+
 -- だれが使っているか（中の関数からだけ呼ぶ）
 --   個人用の合言葉 … 名簿から本人を引く。p_name は見ない
 --   共通の合言葉・店長用キー … 画面で選んだ名前を使う
@@ -1824,6 +1835,7 @@ begin
         'mine', (v_k <> '' and d.by_key = v_k),
         'seen', (v_k <> '' and (d.by_key = v_k or d.seen ? v_k)),
         'n', (select count(*) from jsonb_object_keys(d.seen) x where x <> d.by_key),
+        'ph', (select count(*) from store_den_photos p where p.den_id = d.id),
         'yn', (select count(*) from store_staff s where s.name <> d.by_key and not (d.seen ? s.name)),
         'names', case when v_admin or (v_k <> '' and d.by_key = v_k) then
            (select coalesce(jsonb_agg(e.value->>'n' order by (e.value->>'at')::bigint), '[]'::jsonb)
@@ -1841,7 +1853,11 @@ create or replace function den_put(p_code text, p_id text, p_name text, p_body t
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare v_w jsonb := den_who(p_code, p_name); v_b text := btrim(coalesce(p_body,''));
 begin
-  if coalesce(p_id,'') = '' or length(p_id) > 40 or v_b = '' or length(v_b) > 500 or (v_w->>'n') = '' then
+  if coalesce(p_id,'') = '' or length(p_id) > 40 or length(v_b) > 500 or (v_w->>'n') = '' then
+    raise exception 'bad_input';
+  end if;
+  -- 写真だけの伝言もよい。文も写真も無いものは断る
+  if v_b = '' and not exists (select 1 from store_den_photos where den_id = p_id) then
     raise exception 'bad_input';
   end if;
   insert into store_dengon (id, by_key, by_name, body, urgent)
@@ -1850,6 +1866,10 @@ begin
   -- 出なくなって30日たったものは、置き場所からも片づける
   delete from store_dengon
    where created_at < now() - interval '37 days' and (deleted or not urgent);
+  -- 伝言が無くなった写真（送りかけでやめたものも）を片づける
+  delete from store_den_photos p
+   where p.created_at < now() - interval '1 day'
+     and not exists (select 1 from store_dengon d where d.id = p.den_id);
   return jsonb_build_object('ok', true);
 end $$;
 
@@ -1886,6 +1906,38 @@ begin
   return jsonb_build_object('ok', true);
 end $$;
 
+-- 写真を1枚入れる。伝言を出す前に1枚ずつ送る（送り直しても二重にならない）
+create or replace function den_photo_put(p_code text, p_den text, p_idx int, p_name text, p_data text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare v_w jsonb := den_who(p_code, p_name); v_by text;
+begin
+  if coalesce(p_den,'') = '' or length(p_den) > 40 or coalesce(p_idx,-1) not between 0 and 3
+     or coalesce(p_data,'') !~ '^[A-Za-z0-9+/=]+$' or length(p_data) > 600000 then
+    raise exception 'bad_input';
+  end if;
+  -- もう出ている伝言に、ほかの人が写真を足すことはできない
+  select by_key into v_by from store_dengon where id = p_den;
+  if found and v_by <> (v_w->>'k') then raise exception 'bad_input'; end if;
+  insert into store_den_photos (den_id, idx, by_key, data)
+  values (p_den, p_idx, v_w->>'k', p_data)
+  on conflict (den_id, idx) do nothing;
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- 写真を1枚見る（消した伝言の写真は返さない）
+create or replace function den_photo(p_code text, p_den text, p_idx int)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare v text;
+begin
+  perform den_who(p_code, '');
+  select p.data into v from store_den_photos p join store_dengon d on d.id = p.den_id
+   where p.den_id = p_den and p.idx = p_idx and not d.deleted;
+  if v is null then raise exception 'bad_input'; end if;
+  return jsonb_build_object('ok', true, 'data', v);
+end $$;
+
+grant execute on function den_photo_put(text, text, int, text, text) to anon, authenticated;
+grant execute on function den_photo(text, text, int)                 to anon, authenticated;
 grant execute on function den_list(text, text)                      to anon, authenticated;
 grant execute on function den_put(text, text, text, text, boolean)  to anon, authenticated;
 grant execute on function den_seen(text, text, text, boolean)       to anon, authenticated;
