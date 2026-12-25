@@ -119,6 +119,9 @@ input:focus,select:focus{outline:2px solid var(--accent);outline-offset:1px}
 .lr.on{background:#F1F8F3;border-radius:9px;padding-left:8px;padding-right:8px}
 .fill{font-size:11.5px;padding:2px 8px}
 .tag.au{background:#EEF2FA;color:#2B4A7A}
+.lr-x{border:1px solid #E7B9B4;background:#fff;color:#B3261E;border-radius:8px;padding:5px 9px;
+  font-size:12.5px;font-weight:700;font-family:inherit;cursor:pointer;flex-shrink:0;white-space:nowrap}
+.lr-x:active{transform:translateY(1px)}
 .auto-note{background:#F1F8F3;border-radius:9px;padding:9px 11px;margin:0 0 10px;color:var(--ink-2,#333)}
 .wl{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}
 .wl:last-child{border-bottom:none}
@@ -298,7 +301,7 @@ table.sum tr.tot td{font-weight:700;border-bottom:none}
       <div class="card-b">
         <p class="note auto-note"><b>シフトに出ている人は、その日の朝9:00に自動で入ります。</b>
           AM＝9:10〜13:00、PM＝13:00〜17:00、AMとPMの両方（終日）＝9:10〜17:00 です。交通費も1日1回分入ります。
-          入ったあとで時刻を直したり、消したりできます（消した人は、もう一度自動で入ることはありません）。</p>
+          入ったあとで時刻を直したり、消したりできます。<b>来なかった人は、右の「🗑 消す」</b>を押してください（消した人は、もう一度自動で入ることはありません）。</p>
         <div class="nav"><button class="btn" data-dv="-1" aria-label="前の日">◀</button><b id="lDay"></b><button class="btn" data-dv="1" aria-label="次の日">▶</button></div>
         <button class="back" id="lToday" hidden>今日に戻る</button>
         <div id="lList"></div>
@@ -307,7 +310,7 @@ table.sum tr.tot td{font-weight:700;border-bottom:none}
           休憩を引いたあとの<b>実働</b>でお給料を出します。自動では入りません。
           <b>拘束が6時間を超えたら45分、8時間を超えたら60分</b>の休憩が法律で要るので、足りないときは赤で知らせます。<br>
           日をまたぐときは、そのまま終わりを入れてください（例：18:00〜1:00 は7時間）。<br>
-          時刻を両方消すと、その日の記録は消えます。時給はシフト管理と同じ名簿（<a href="../settings/">設定 → スタッフ</a>）のものを使います。<br>
+          来なかった日は「🗑 消す」で、その人のその日の分（お給料と交通費）がまるごと消えます。時給はシフト管理と同じ名簿（<a href="../settings/">設定 → スタッフ</a>）のものを使います。<br>
           入れた時点の時給を一緒に残すので、あとで時給を変えても、過去の分は変わりません。</p>
       </div>
     </div>
@@ -814,10 +817,13 @@ function rowNote(p){
 }
 function lrHTML(p){
   var r=p.rec, n=rowNote(p), st=splitTime(p.label);
+  /* AM・PM・終日のシフトも、自動で入るときと同じ時刻で入れられるようにする（消したあと戻すときなど） */
+  if(!st&&p.label&&window.LaborAuto){ var sp=LaborAuto.span(p.label); if(sp) st={start:sp[0],end:sp[1]} }
   return '<div class="lr'+(r?" on":"")+'" data-sid="'+esc(p.sid)+'">'+
     '<div class="lr-top"><span class="dot" style="background:'+esc(p.color||"#999")+'"></span>'+
       '<span class="lr-name">'+esc(p.name)+(p.label?' <span class="tag sh">シフト '+esc(p.label)+'</span>':"")+(r&&r.auto?' <span class="tag au">自動</span>':"")+'</span>'+
-      '<span class="lr-amt">'+(r?yen(Books.laborCost(r)):"")+'</span></div>'+
+      '<span class="lr-amt">'+(r?yen(Books.laborCost(r)):"")+'</span>'+
+      (r?'<button type="button" class="lr-x" data-lrdel aria-label="'+esc(p.name)+'さんのこの日の人件費を消す">🗑 消す</button>':"")+'</div>'+
     '<div class="lr-sub">'+
       '<input type="time" data-f="start" value="'+esc(r?r.start||"":"")+'" aria-label="始まり" step="300"> 〜 '+
       '<input type="time" data-f="end" value="'+esc(r?r.end||"":"")+'" aria-label="終わり" step="300">'+
@@ -897,12 +903,33 @@ function refreshRow(row,rec){
   row.querySelector(".lr-amt").textContent=rec?yen(Books.laborCost(rec)):"";
   var note=row.querySelector(".lr-note"); note.className="lr-note "+n.cls; note.textContent=n.text;
   var f=row.querySelector("[data-fill]"); if(f&&rec) f.remove();
+  /* 入れた行には「消す」を出し、消えた行からはしまう */
+  var x=row.querySelector("[data-lrdel]");
+  if(rec&&!x){
+    x=document.createElement("button"); x.type="button"; x.className="lr-x"; x.setAttribute("data-lrdel","");
+    x.setAttribute("aria-label",p.name+"さんのこの日の人件費を消す"); x.textContent="🗑 消す";
+    row.querySelector(".lr-top").appendChild(x);
+  } else if(!rec&&x) x.remove();
   renderLaborSum();
 }
 $("#lList").addEventListener("change",function(e){
   var row=e.target.closest(".lr"); if(row) saveRow(row);
 });
 $("#lList").addEventListener("click",function(e){
+  var x=e.target.closest("[data-lrdel]");
+  if(x){
+    var xr=x.closest(".lr"), xs=xr.dataset.sid;
+    var cur=laborRowsOf(lday).filter(function(r){ return r.sid===xs })[0]; if(!cur) return;
+    var p0=staffById(xs), nm=p0?p0.name:(cur.name||"");
+    if(!confirm(nm+"さんの "+dayLabel(lday)+" の人件費を消しますか？\n\n"+
+      "お給料 "+yen(Books.pay(cur))+(Number(cur.fare)?" と 交通費 "+yen(Number(cur.fare)):"")+" が消えます。\n"+
+      "（来なかった日など。消したあと、シフトから自動でもう一度入ることはありません）")) return;
+    selfEdit=true; Books.remove(cur.id); selfEdit=false;
+    if(document.activeElement&&document.activeElement.blur) document.activeElement.blur();
+    renderLaborList(); renderLaborSum();
+    toast(nm+"さんの分を消しました");
+    return;
+  }
   var q=e.target.closest("[data-rest]");
   if(q){
     var ri=q.closest(".lr").querySelector('[data-f="rest"]');
@@ -913,6 +940,8 @@ $("#lList").addEventListener("click",function(e){
   var b=e.target.closest("[data-fill]"); if(!b) return;
   var row=b.closest(".lr"), t=b.dataset.fill.split("|");
   row.querySelector('[data-f="start"]').value=t[0]; row.querySelector('[data-f="end"]').value=t[1];
+  var fi=row.querySelector('[data-f="fare"]'), fs=staffById(row.dataset.sid);
+  if(!fi.value&&fs&&typeof fs.fare==="number"&&fs.fare>0) fi.value=fs.fare;   /* 交通費も名簿の金額で */
   saveRow(row);
 });
 document.querySelector("#v-labor .nav").addEventListener("click",function(e){
