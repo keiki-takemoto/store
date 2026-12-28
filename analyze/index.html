@@ -72,6 +72,19 @@ table.gu td.d{font-family:var(--mono);white-space:nowrap}
 table.gu td.d .s0{color:var(--sun)} table.gu td.d .s6{color:var(--sat)}
 table.gu td.z{color:var(--ink-3)}
 
+/* 歴博への報告額（レジの売上＋自社で足す分） */
+.crep{margin-top:8px;background:var(--surface);border:1px solid var(--am);border-radius:10px;padding:10px 12px}
+.crep .r{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--ink-2);padding:3px 0;min-height:34px}
+.crep .r .x{margin-left:auto;font-family:var(--mono);font-variant-numeric:tabular-nums;font-weight:700;
+  font-size:14px;color:var(--ink);white-space:nowrap}
+.crep .r .btn{flex-shrink:0;white-space:nowrap}
+.crep .r.sum{border-top:1px solid var(--line);margin-top:4px;padding-top:8px;color:var(--am);font-weight:800;font-size:13.5px}
+.crep .r.sum .x{font-size:19px;font-weight:800;color:var(--am)}
+.crep .ed{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:6px 0;font-size:13px}
+.crep .ed input{width:130px;font-size:17px;text-align:right;font-family:var(--mono);color:var(--ink);
+  background:var(--surface);border:1px solid var(--line-2);border-radius:9px;padding:9px 11px}
+.crep .er{font-size:12px;color:var(--ng);font-weight:600;line-height:1.7}
+
 /* 週ごと */
 .wk{border:1px solid var(--line);border-radius:12px;padding:12px 13px;background:var(--surface)}
 .wk+.wk{margin-top:10px}
@@ -308,6 +321,9 @@ h4.sub{font-size:12px;color:var(--ink-3);font-weight:600;margin:16px 0 8px;lette
           <b>歴博委託商品</b>は、<a href="../settings/#item">設定 → 商品</a>で
           <b>種類</b>を「歴博委託商品」にした商品の売上です。
           <b>売上</b>はそれ以外ぜんぶです。<br>
+          <b>歴博への報告額</b>は、レジの売上に、一の位を切り下げて売ったぶんの<b>不足分</b>を足した金額です。
+          不足分は月ごとに「金額を足す」から入れます。
+          自社の負担なので、<b>売上・合計・客単価・収支表には入りません</b>。<br>
           値引きをしたお会計は、明細の金額の割合で2つに分けています。
           足すとかならず会計の合計と同じになります。<br>
           <b>合計・客単価・1日あたり</b>は、売上と歴博委託商品を<b>足したもの</b>で出しています。<br>
@@ -619,6 +635,7 @@ async function load(quiet){
     try{ items=await pullItems() }
     catch(e){ items=localItems() }
     CATOF=null;
+    await pullConAdd();
     var d=new Date();
     $("#upd").textContent=d.getFullYear()+"/"+pad2(d.getMonth()+1)+"/"+pad2(d.getDate())+" "+
       pad2(d.getHours())+":"+pad2(d.getMinutes())+":"+pad2(d.getSeconds());
@@ -978,6 +995,91 @@ function renderWhen(){
   bars($("#byHour"),hl,hTop,function(x){ return "会計 "+x.n+"件" });
 }
 
+/* ---------- 歴博への報告額（2026-12-28） ----------
+   売価が165円でも、一の位を切り下げて160円で売っている。歴博には165円ぶんで報告するので、
+   足りないぶんを月ごとに足せるようにする。負担は自社。
+   入れる場所は store_meta の con_add ＝ {"2026-12": 430, …}（SQLは足していない）。
+   売上そのものには足さない（合計・客単価・家賃の歩合・収支表が変わってしまうため）。 */
+var K_CONADD="con_add";
+var conAdd=null;          /* null は「受け取れていない」。0円とは区別する */
+var conVer=0;             /* 保存と行きちがいになった古い返事を捨てるため */
+var conEdit=null;         /* 入力中 {k:"2026-12", v:"打った字", busy, err} */
+function conMap(r){
+  var v=r&&r.v;
+  return (v&&typeof v==="object"&&!Array.isArray(v))?v:{};
+}
+async function pullConAdd(){
+  var ver=conVer;
+  try{
+    var m=conMap(await Sync.metaGet(K_CONADD));
+    if(ver===conVer) conAdd=m;
+  }catch(e){ if(ver===conVer) conAdd=null }
+}
+function conNum(t){       /* 打った字を円に。読めないときは null */
+  t=String(t==null?"":t).normalize("NFKC").replace(/[\s,¥\\円+]/g,"");
+  if(t==="") return 0;
+  return /^\d{1,7}$/.test(t)?+t:null;
+}
+function conRepHTML(con){
+  var k=monthPre(pick), reg=Math.round(con);
+  if(conEdit&&conEdit.k!==k&&!conEdit.busy) conEdit=null;
+  var h='<div class="crep"><div class="r"><span>委託商品の売上（レジ）</span><span class="x">'+yen(reg)+'</span></div>';
+  if(!conAdd)
+    return h+'<div class="er">足した金額を受け取れなかったので、報告額を出せません。電波のよい所で開き直してください。</div></div>';
+  var add=Number(conAdd[k])||0;
+  if(conEdit&&conEdit.k===k){
+    h+='<div class="ed"><label for="conIn">足す金額</label>'+
+      '<input id="conIn" type="text" inputmode="numeric" autocomplete="off" placeholder="0" value="'+esc(conEdit.v)+'"> 円'+
+      '<button type="button" class="btn sm primary" data-con="save"'+(conEdit.busy?" disabled":"")+'>'+(conEdit.busy?"保存中…":"保存")+'</button>'+
+      '<button type="button" class="btn sm" data-con="cancel"'+(conEdit.busy?" disabled":"")+'>やめる</button></div>'+
+      (conEdit.err?'<div class="er">'+esc(conEdit.err)+'</div>':"");
+    var n=conNum(conEdit.v); if(n!==null) add=n;
+  }else{
+    h+='<div class="r"><span>足す分（自社の負担）</span>'+
+      (add?'<span class="x">＋'+yen(add)+'</span><button type="button" class="btn sm" data-con="edit">直す</button>'
+          :'<button type="button" class="btn sm" data-con="edit" style="margin-left:auto">＋ 金額を足す</button>')+'</div>';
+  }
+  return h+'<div class="r sum"><span>歴博への報告額</span><span class="x" id="conSum" data-reg="'+reg+'">'+yen(reg+add)+'</span></div></div>';
+}
+function conFocus(){ var i=$("#conIn"); if(i){ i.focus(); i.select() } }
+async function conSave(){
+  var ed=conEdit; if(!ed||ed.busy) return;
+  var n=conNum(ed.v);
+  if(n===null){ ed.err="数字だけで入れてください（例：430）"; renderWeeks(); conFocus(); return }
+  ed.busy=true; ed.err=""; renderWeeks();
+  try{
+    /* ほかの端末が別の月を直していても消さないよう、いまの中身を受け取ってから書く */
+    var m=Object.assign({},conMap(await Sync.metaGet(K_CONADD)));
+    if(n) m[ed.k]=n; else delete m[ed.k];
+    await Sync.metaPut(K_CONADD,m);
+    conVer++; conAdd=m; conEdit=null;
+    renderWeeks();
+    toast(n?"報告額に "+yen(n)+" を足しました":"足す分をなしにしました");
+  }catch(e){
+    ed.busy=false; ed.err="保存できませんでした。電波を確かめて、もう一度「保存」を押してください。";
+    renderWeeks();
+  }
+}
+$("#weeks").addEventListener("click",function(e){
+  var b=e.target.closest("[data-con]"); if(!b) return;
+  if(b.dataset.con==="edit"){
+    var k=monthPre(pick), a=Number((conAdd||{})[k])||0;
+    conEdit={k:k, v:a?String(a):"", busy:false, err:""};
+    renderWeeks(); conFocus();
+  }else if(b.dataset.con==="cancel"){ conEdit=null; renderWeeks() }
+  else conSave();
+});
+/* 打っているあいだも、下の報告額をその場で変える */
+$("#weeks").addEventListener("input",function(e){
+  if(e.target.id!=="conIn"||!conEdit) return;
+  conEdit.v=e.target.value;
+  var n=conNum(conEdit.v), o=$("#conSum");
+  if(n!==null&&o) o.textContent=yen(Number(o.dataset.reg)+n);
+});
+$("#weeks").addEventListener("keydown",function(e){
+  if(e.target.id==="conIn"&&e.key==="Enter"&&!e.isComposing){ e.preventDefault(); conSave() }
+});
+
 /* ---------- 週次決算（月曜〜日曜） ---------- */
 function renderWeeks(){
   var list=monthRows(pick), vs=monthVisits(pick);
@@ -1055,6 +1157,7 @@ function renderWeeks(){
        box("売上", yen(tO))+
        box(CONSIGN, yen(tC), "con")+
      '</div>'+
+     (hasConsign()||tC?conRepHTML(tC):"")+
      sub(tA,tN,tD?tA/tD:0)+vis(tot)+'</div>';
 
   h+=ws.map(function(w,i){
