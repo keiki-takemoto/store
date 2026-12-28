@@ -105,6 +105,14 @@ table.gu td.z{color:var(--ink-3)}
 .cpr .ms{flex-basis:100%;text-align:right;font-size:11.5px;color:var(--am)}
 .cpr .ms:empty{display:none}
 .cpr .ms.ng,.cpf .er{color:var(--ng);font-weight:600}
+.cpt{display:flex;align-items:baseline;gap:14px;padding:9px 0;font-size:13.5px;font-weight:700}
+.cpt span{flex:1}
+.cpt b{font-family:var(--mono)}
+.cpt.sm{padding:2px 0;font-size:12.5px;font-weight:400;color:var(--ink-2)}
+.cpo{display:flex;align-items:baseline;gap:10px;padding:7px 0;border-bottom:1px solid var(--line);font-size:13px}
+.cpo span{flex:1;min-width:0;word-break:break-word}
+.cpo small{display:block;font-size:11px;color:var(--ink-3)}
+.cpo b{font-family:var(--mono);white-space:nowrap}
 .cpf{border-top:1px solid var(--line);padding:11px 16px calc(14px + env(safe-area-inset-bottom,0px))}
 .cpf .tt{display:flex;justify-content:space-between;font-size:13.5px;margin-bottom:8px}
 .cpf .tt b{font-family:var(--mono);color:var(--am)}
@@ -678,9 +686,10 @@ async function load(quiet){
   $("#go").disabled=false;
 }
 /* 商品リストは見るだけ。発注や設定の画面が持っているものを書きかえない。 */
-var CATOF=null;
+var CATOF=null, GONECAT={};
 function catOf(id){
-  if(!CATOF){ CATOF={}; items.forEach(function(it){ CATOF[it.id]=String(it.cat||"") }) }
+  /* 消した商品の種類も使う。消す前に売れたぶんが、別の種類に数えられないように（2026-12-28） */
+  if(!CATOF){ CATOF=Object.assign({},GONECAT); items.forEach(function(it){ CATOF[it.id]=String(it.cat||"") }) }
   return CATOF[id]||"";
 }
 function hiLine(){
@@ -694,13 +703,14 @@ function localItems(){
 async function pullItems(){
   if(!(window.Sync&&DB.sync&&DB.sync.url&&DB.sync.anon&&DB.sync.key)) return localItems();
   var r=await Sync.itemsGet(null);
-  var out=[];
+  var out=[], gone={};
   (r.items||[]).forEach(function(sr){
-    if(sr.deleted) return;
+    if(sr.deleted){ gone[sr.id]=String(sr.cat||""); return }
     var it={id:sr.id, name:String(sr.name||""), no:String(sr.no||""), cat:String(sr.cat||"")};
     ["price","cost","stock"].forEach(function(f){ if(typeof sr[f]==="number") it[f]=sr[f] });
     out.push(it);
   });
+  GONECAT=gone;
   return out.length?out:localItems();
 }
 
@@ -1114,7 +1124,7 @@ function conRepHTML(con){
   }
   h+='<div class="r sum"><span>歴博への報告額</span><span class="x" id="conSum" data-reg="'+reg+'" data-auto="'+au.sum+'">'+yen(reg+add)+'</span></div>';
   return h+'<button type="button" class="btn sm cpb" data-con="price">'+
-    (au.n||au.miss===0?'本当の値段・内訳を見る':'本当の値段を入れて、自動で計算する')+'</button></div>';
+    (au.n||au.miss===0?'売れた数・本当の値段を見る':'売れた数を見る・本当の値段を入れる')+'</button></div>';
 }
 function conFocus(){ var i=$("#conIn"); if(i){ i.focus(); i.select() } }
 /* v：円の数字。"" は手入力をやめて自動に戻す */
@@ -1183,7 +1193,7 @@ function cpOpen(){
   function rowH(r){
     var t=conTrue(r.id,r.p);
     return '<div class="cpr" data-k="'+esc(r.k)+'"><div class="nm">'+(r.no?'<i>'+esc(r.no)+'</i> ':"")+esc(r.name)+
-      '<small>売価 '+yen(r.p)+(r.q?' ・ '+r.q+'点':"")+'</small></div>'+
+      '<small>売価 '+yen(r.p)+(r.q?' × '+r.q+'点 ＝ '+yen(r.p*r.q):"")+'</small></div>'+
       '<input type="text" inputmode="numeric" autocomplete="off" aria-label="'+esc(r.name)+'の本当の値段" value="'+(t===null?"":t)+'">'+
       '<span class="u">円</span><span class="df"></span><div class="ms"></div></div>';
   }
@@ -1192,13 +1202,41 @@ function cpOpen(){
     '<div class="cpb0"><p class="note" style="margin:0 0 8px">一の位までの値段（例：165円）を入れると、<b>（本当の値段 − 売価）× 売れた数</b>を自動で足します。'+
       '一度入れれば、次の月からもそのまま使います。</p>'+
       '<h4>'+pick.m+'月に売れた商品</h4>'+
-      (rs.length?rs.map(rowH).join(""):'<div class="empty">この月はまだ売れていません。</div>')+
+      (rs.length?rs.map(rowH).join("")+cpTotal(rs):'<div class="empty">この月はまだ売れていません。</div>')+
+      cpOthers()+
       (rest.length?'<details'+(rs.length?"":" open")+'><summary>この月に売れていない商品（'+rest.length+'件）</summary>'+rest.map(rowH).join("")+'</details>':"")+
       '<button type="button" class="btn sm" data-cp="same" style="margin-top:12px">空いている所は、売価と同じにする</button></div>'+
     '<div class="cpf"><div class="tt"><span>'+pick.m+'月の足す分</span><b id="cpSum"></b></div><div class="er" id="cpErr"></div>'+
       '<button type="button" class="btn primary" data-cp="save">保存</button></div></div>';
   document.body.appendChild(el); document.body.style.overflow="hidden";
   cpCalc();
+}
+/* 売れた数と金額の合計。値引きがあれば、レジの売上までのつながりも出す */
+function cpTotal(rs){
+  var q=0, a=0, con=0;
+  rs.forEach(function(r){ q+=r.q; a+=r.p*r.q });
+  monthRows(pick).forEach(function(s){ con+=splitAmt(s).con });
+  var off=a-Math.round(con);
+  return '<div class="cpt"><span>合計</span><b>'+q+'点</b><b>'+yen(a)+'</b></div>'+
+    (off>=1?'<div class="cpt sm"><span>値引き</span><b>−'+yen(off)+'</b></div>'+
+      '<div class="cpt sm"><span>委託商品の売上（レジ）</span><b>'+yen(con)+'</b></div>':"");
+}
+/* 委託に数えていない、売れた商品。種類の付けまちがいを見つけるため */
+function cpOthers(){
+  var m={}, out=[];
+  monthRows(pick).forEach(function(s){
+    (s.lines||[]).forEach(function(l){
+      var c=catOf(l.id), q=Number(l.qty)||0; if(c===CONSIGN||!q) return;
+      var k=l.id||("name:"+(l.name||""));
+      if(!m[k]){ m[k]={name:l.name||"（名前なし）", no:l.no||"", c:c, q:0}; out.push(m[k]) }
+      m[k].q+=q;
+    });
+  });
+  if(!out.length) return "";
+  out.sort(function(x,y){ return x.c.localeCompare(y.c,"ja")||y.q-x.q });
+  return '<details><summary>委託に数えていない、売れた商品（'+out.length+'件）</summary>'+
+    '<p class="note" style="margin:0 0 4px">この中に歴博の商品があれば、<a href="../settings/#item">設定 → 商品</a>で種類を「'+CONSIGN+'」にしてください。</p>'+
+    out.map(function(r){ return '<div class="cpo"><span>'+(r.no?esc(r.no)+" ":"")+esc(r.name)+'<small>'+esc(r.c||"種類なし")+'</small></span><b>'+r.q+'点</b></div>' }).join("")+'</details>';
 }
 function cpClose(){ var el=$("#cpBg"); if(el) el.remove(); document.body.style.overflow=""; cpS=null }
 /* 1行ずつの差額と、合計。まちがいがある行の数を返す */

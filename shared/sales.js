@@ -68,7 +68,8 @@
     if (!on()) return Promise.resolve(localCats());
     if (!catP) catP = root.Sync.itemsGet(null).then(function (r) {
       var m = {}, n = 0;
-      ((r && r.items) || []).forEach(function (sr) { if (!sr.deleted) { m[sr.id] = String(sr.cat || ""); n++ } });
+      /* 消した商品の種類も覚えておく（消す前に売れたぶんを数え落とさないため。分析と同じ） */
+      ((r && r.items) || []).forEach(function (sr) { m[sr.id] = String(sr.cat || ""); if (!sr.deleted) n++ });
       catMap = n ? m : localCats();
       return catMap;
     }, function () { catP = null; return localCats() });
