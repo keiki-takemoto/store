@@ -72,6 +72,11 @@ table.gu td.d{font-family:var(--mono);white-space:nowrap}
 table.gu td.d .s0{color:var(--sun)} table.gu td.d .s6{color:var(--sat)}
 table.gu td.z{color:var(--ink-3)}
 
+.avg{display:flex;align-items:center;gap:10px;margin-top:8px;background:var(--surface);border-radius:9px;padding:8px 12px}
+.avg .k{flex:1;font-size:12.5px;font-weight:700;color:var(--ink-2)}
+.avg small{display:block;font-size:11px;font-weight:400;color:var(--ink-3)}
+.avg b{font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:19px;font-weight:800;color:var(--accent);white-space:nowrap}
+
 /* 歴博への報告額（レジの売上＋自社で足す分） */
 .crep{margin-top:8px;background:var(--surface);border:1px solid var(--am);border-radius:10px;padding:10px 12px}
 .crep .r{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--ink-2);padding:3px 0;min-height:34px}
@@ -364,6 +369,8 @@ h4.sub{font-size:12px;color:var(--ink-3);font-weight:600;margin:16px 0 8px;lette
           値引きをしたお会計は、明細の金額の割合で2つに分けています。
           足すとかならず会計の合計と同じになります。<br>
           <b>合計・客単価・1日あたり</b>は、売上と歴博委託商品を<b>足したもの</b>で出しています。<br>
+          <b>平均日商</b>は、その月の<b>合計 ÷ 売上のあった日数</b>です。休んだ日と、まだ来ていない日は数えません。
+          きょうの分も入るので、営業中は少し低めに出ます。<br>
           <b>購買数</b>は会計の件数です。打ち消した会計は入りません。<br>
           <b>来場者</b>の横の％は<b>うちわけ</b>です（3つ合わせて100%）。
           <b>購買率</b>の横の％は、<b>その区分の 購入÷来場</b>です。
@@ -1366,7 +1373,7 @@ function renderWeeks(){
   function sub(amt,cnt,per){
     function it(k,v){ return '<span>'+k+'<b>'+v+'</b></span>' }
     return '<div class="wsub">'+it("合計",yen(amt))+it("購買数",cnt+"件")+
-      it("客単価",cnt?yen(amt/cnt):"—")+it("1日あたり",yen(per))+'</div>';
+      it("客単価",cnt?yen(amt/cnt):"—")+(per===null?"":it("1日あたり",yen(per)))+'</div>';
   }
 
   /* 月の合計をいちばん上に置く。開いてすぐ、その月ぜんぶが分かるようにする。 */
@@ -1380,14 +1387,19 @@ function renderWeeks(){
       tot.buyA[a.k]=(tot.buyA[a.k]||0)+(w.buyA[a.k]||0);
     });
   });
+  /* 平均日商。まだ来ていない日や休んだ日で割らないよう、売上のあった日だけを数える（2026-12-28） */
+  var od={}, on=0;
+  list.forEach(function(s){ if(!od[s.day]){ od[s.day]=1; on++ } });
+  var avg='<div class="avg"><span class="k">平均日商<small>'+(on?yen(tA)+' ÷ 営業'+on+'日':'まだ売上がありません')+'</small></span>'+
+    '<b>'+(on?yen(tA/on):"—")+'</b></div>';
   var h='<div class="wk tot"><div class="wh"><span class="wn">'+pick.m+'月の合計</span>'+
      '<span class="wd">'+tD+'日ぶん</span></div>'+
      '<div class="wg">'+
        box("売上", yen(tO))+
        box(CONSIGN, yen(tC), "con")+
-     '</div>'+
+     '</div>'+avg+
      (hasConsign()||tC?conRepHTML(tC):"")+
-     sub(tA,tN,tD?tA/tD:0)+vis(tot)+'</div>';
+     sub(tA,tN,null)+vis(tot)+'</div>';
 
   h+=ws.map(function(w,i){
     return '<div class="wk">'+
