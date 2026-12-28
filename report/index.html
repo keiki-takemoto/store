@@ -1,0 +1,497 @@
+<!doctype html>
+<html lang="ja" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<script src="../shared/nozoom.js"></script>
+<title>月次報告</title>
+<meta name="description" content="月で締めた売上・購入・来場・収支を、報告用の2枚のPDFにする画面。">
+<meta name="theme-color" content="#2BA55F">
+<link rel="icon" href="../icons/favicon-32.png" sizes="32x32">
+<link rel="stylesheet" href="../shared/theme.css">
+<style>
+html,body{touch-action:pan-x pan-y}
+.homebar{background:#2BA55F;color:#fff;display:flex;align-items:center;gap:8px;
+  padding:calc(env(safe-area-inset-top,0px) + 10px) 14px 10px;text-decoration:none;font-weight:700;font-size:15px}
+.homebar span{opacity:.85;font-weight:500;font-size:13px;margin-left:auto}
+main{max-width:980px;margin:0 auto;padding:14px 14px calc(28px + env(safe-area-inset-bottom,0px))}
+.nav{display:flex;align-items:center;gap:8px;margin-bottom:12px}
+.nav b{flex:1;text-align:center;font-size:17px}
+.nav .btn{min-width:48px;padding:9px 0}
+.card{padding:14px 15px;margin-bottom:12px}
+.card h2{font-size:14.5px;margin:0 0 6px}
+.note{font-size:12px;color:var(--ink-2);line-height:1.8;margin:8px 0 0}
+.warn{background:var(--warn-bg);color:var(--ink);border-radius:10px;padding:10px 12px;font-size:12.5px;line-height:1.7;margin-bottom:12px}
+.warn b{color:var(--warn)}
+.empty{font-size:13.5px;color:var(--ink-2);padding:26px 4px;text-align:center;line-height:1.9}
+.seg{display:flex;gap:6px;background:var(--surface-2);border-radius:11px;padding:4px;margin-bottom:10px}
+.seg button{flex:1;border:none;background:transparent;border-radius:9px;padding:10px 4px;cursor:pointer;
+  font-family:inherit;font-size:13.5px;font-weight:700;color:var(--ink-2)}
+.seg button[aria-selected="true"]{background:var(--surface);color:var(--accent);box-shadow:var(--shadow)}
+.pv{overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--line-2);border-radius:8px;background:#fff}
+.pv canvas{display:block}
+.pv canvas.land{width:100%;min-width:1000px}
+.pv canvas.port{width:100%;max-width:620px;margin:0 auto}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.acts .btn{flex:1 1 200px;padding:13px 8px;font-size:15px}
+.dr{display:flex;align-items:center;flex-wrap:wrap;gap:7px;padding:8px 0;border-bottom:1px solid var(--line)}
+.dr .d{width:62px;font-size:13px;font-weight:700;font-family:var(--mono);white-space:nowrap}
+.dr .d.s0{color:var(--sun)} .dr .d.s6{color:var(--sat)}
+.dr .wx{display:flex;gap:4px}
+.dr .wx button{border:1px solid var(--line-2);background:var(--surface);color:var(--ink-2);border-radius:8px;
+  min-width:38px;padding:8px 0;font:inherit;font-size:13px;cursor:pointer}
+.dr .wx button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:700}
+.dr input,.tax input{font-size:16px;color:var(--ink);background:var(--surface);border:1px solid var(--line-2);border-radius:8px;padding:7px 9px;font-family:inherit}
+.dr .m{flex:1 1 130px;min-width:0}
+.dr .hp{display:flex;gap:8px;flex-wrap:wrap;flex-basis:100%;font-size:12px;color:var(--ink-2);padding-left:62px}
+.dr .hp input{width:84px;text-align:right;font-family:var(--mono);margin-left:4px}
+body:not(.hpon) .dr .hp{display:none}
+.chk{display:flex;align-items:center;gap:8px;font-size:13px;margin:10px 0 2px;cursor:pointer}
+.chk input{width:20px;height:20px}
+.tax{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13.5px}
+.tax input{width:130px;text-align:right;font-family:var(--mono)}
+.savebar{position:sticky;bottom:0;background:var(--surface);border-top:1px solid var(--line);margin:0 -15px -14px;
+  padding:11px 15px calc(12px + env(safe-area-inset-bottom,0px));display:flex;align-items:center;gap:10px;border-radius:0 0 12px 12px}
+.savebar span{flex:1;font-size:12.5px;color:var(--ink-2);line-height:1.6}
+.savebar .ng{color:var(--ng);font-weight:700}
+.savebar .btn{padding:12px 26px}
+</style>
+</head>
+<body>
+<!-- 店長用の画面。利益とお給料の合計が見えるので、暗証番号をかけていれば聞く -->
+<script src="../shared/lock.js"></script>
+<script>if(window.Lock) Lock.guard();</script>
+<a class="homebar" href="../">← ホーム<span>月次報告</span></a>
+<main>
+  <div class="nav"><button class="btn" data-mv="-1" aria-label="前の月">◀</button><b id="mLabel"></b><button class="btn" data-mv="1" aria-label="次の月">▶</button></div>
+  <div id="warns"></div>
+  <div class="card" id="msgCard"><div class="empty" id="msg">受け取っています…</div></div>
+
+  <div id="body" hidden>
+    <div class="card">
+      <div class="seg" id="seg"><button data-p="0" aria-selected="true">① 日ごとの表</button><button data-p="1" aria-selected="false">② 月のまとめ</button></div>
+      <div class="pv" id="pv"></div>
+      <div class="acts">
+        <button class="btn primary" id="pdfAll">2枚ともPDFにする</button>
+        <button class="btn" id="pdfOne">この1枚だけPDFにする</button>
+      </div>
+      <p class="note">見えているものが、そのままPDFになります。iPadや携帯では「共有」が開くので、<b>「ファイルに保存」「プリント」「メール」</b>から選べます。<br>
+        <b>②には利益と人件費の合計が出ます。</b>渡す相手によっては「この1枚だけ」で①を送ってください。</p>
+    </div>
+
+    <div class="card">
+      <h2>天気・メモ</h2>
+      <p class="note" style="margin:0 0 4px">①の表に出ます。売上・購入・来場は自動で入るので、ここで入れるのは天気とメモだけです。</p>
+      <label class="chk"><input type="checkbox" id="hpOn"> HP（ネット）の売上も入れる</label>
+      <div id="days"></div>
+      <h2 style="margin-top:16px">税金など</h2>
+      <div class="tax"><label for="tax">その月に引く税金など</label><input id="tax" type="text" inputmode="numeric" autocomplete="off" placeholder="なし"> 円</div>
+      <p class="note">入れると、②の利益が<b>「税引後当期純利益」</b>（営業利益 − 税金など）になります。空のままなら<b>「営業利益（税引前）」</b>と出ます。</p>
+      <div class="savebar"><span id="saveMsg"></span><button class="btn primary" id="save">保存</button></div>
+    </div>
+
+    <p class="note"><b>数字の出どころ</b><br>
+      ・売上、購入数：レジ。歴博商品は<a href="../analyze/">分析 → 週次決算</a>の「歴博委託商品」と同じ金額です。<br>
+      ・来場者：来店の画面で数えた人数。購買率は 購入 ÷ 来場 です。<br>
+      ・費用と利益：<a href="../pl/">収支表</a>と同じ計算（税込）。Pコスト＝仕入れ商品、Lコスト＝人件費、PLコスト＝その2つの合計です。<br>
+      ・税抜き：商品ごとの税率（10%・8%）で割り戻しています。<br>
+      ・①の総売上は、7万円以上の日を赤い字にしています。</p>
+  </div>
+</main>
+
+<script src="../shared/sync.js"></script>
+<script src="../shared/books.js"></script>
+<script src="../shared/laborauto.js"></script>
+<script src="../shared/sales.js"></script>
+<script>
+(function(){
+"use strict";
+var $=function(s){return document.querySelector(s)};
+function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+function pad(n){ return ("0"+n).slice(-2) }
+function num(n){ n=Math.round(Number(n)||0); return (n<0?"-":"")+Math.abs(n).toLocaleString("ja-JP") }
+function pct(a,b){ return b?Math.round(a/b*100)+"%":"—" }
+function ymOf(d){ return d.getFullYear()+"-"+pad(d.getMonth()+1) }
+var DOW=["日","月","火","水","木","金","土"];
+var WX=["晴れ","曇り","雨","雪"];
+var AR=[{k:"west",buy:"欧米系など",vis:"ヨーロッパなど",s:"欧米系"},{k:"asia",buy:"アジア",vis:"アジアなど",s:"アジア系"},{k:"jp",buy:"日本人",vis:"日本人",s:"日本人"}];
+var KD=[{k:"m",nm:"男"},{k:"f",nm:"女"},{k:"kid",nm:"子供"}];
+var RED=70000;                      /* 総売上がこれ以上の日は赤い字 */
+/* PL比率の P に入れる科目。収支表（pl）と同じ */
+var FOOD=["仕入れ商品","食材費F","食材費D"];
+
+var now=new Date(), ym=ymOf(now), page=0;
+var raw=null;                       /* 受け取ったもの */
+var memo=null, dirty=false;         /* 手で入れるもの {days:{"1":{w,m,hs,hn,hv}}, tax} */
+var seq=0;
+
+/* 出た月は前の月を報告することが多いので、10日までは前の月を開く */
+if(now.getDate()<=10) ym=ymOf(new Date(now.getFullYear(),now.getMonth()-1,1));
+
+function metaKey(k){ return "mrep:"+k }
+function obj(v){ return (v&&typeof v==="object"&&!Array.isArray(v))?v:{} }
+function cleanMemo(v){ v=obj(v); return {days:Object.assign({},obj(v.days)), tax:typeof v.tax==="number"?v.tax:null} }
+
+/* ---------- 受け取る ---------- */
+function say(t){ $("#msg").innerHTML=t; $("#msgCard").hidden=false; $("#body").hidden=true; $("#warns").innerHTML="" }
+async function load(){
+  var my=++seq, k=ym, p=k.split("-"), last=new Date(+p[0],+p[1],0).getDate();
+  $("#mLabel").textContent=(+p[0])+"年"+(+p[1])+"月";
+  if(!Sales.on()){ raw=null; say('まだ置き場所につないでいません。<br><a href="../settings/#conn">設定 → 置き場所</a>でつないでください。'); return }
+  if(!raw||raw.k!==k) say("受け取っています…");
+  try{
+    var from=k+"-01", to=k+"-"+pad(last);
+    /* 報告に使う数字なので、1つでも受け取れなければ出さない */
+    var r=await Promise.all([Sales.rows(from,to), Sync.visitsGet(from,to), Sync.itemsGet(null),
+      Sync.metaGet("con_add"), Sync.metaGet("con_price"), Sync.metaGet(metaKey(k)), Books.syncNow(true)]);
+    if(my!==seq) return;
+    if(!r[0].connected) throw new Error("置き場所につながりませんでした");
+    var cat={}; ((r[2]&&r[2].items)||[]).forEach(function(x){ cat[x.id]=String(x.cat||"") });  /* 消した商品の種類も使う */
+    raw={k:k, y:+p[0], m:+p[1], last:last, rows:r[0].rows.filter(function(s){ return !s.voided }),
+      visits:(r[1]&&r[1].items)||[], cat:cat, add:obj(r[3]&&r[3].v)[k], pr:obj(r[4]&&r[4].v), at:new Date()};
+    if(!dirty||!memo||memo.k!==k){ memo=cleanMemo(r[5]&&r[5].v); memo.k=k; dirty=false; renderForm() }
+    $("#msgCard").hidden=true; $("#body").hidden=false;
+    draw();
+  }catch(e){
+    if(my!==seq) return;
+    raw=null;
+    say("受け取れませんでした。電波のよい所で、もう一度開いてください。<br><small>"+esc((e&&e.message)||"")+"</small>");
+  }
+}
+
+/* ---------- 計算 ---------- */
+function calc(){
+  var D=[], i;
+  for(i=1;i<=raw.last;i++){
+    var o={d:i, w:new Date(raw.y,raw.m-1,i).getDay(), own:0, con:0, hp:0, n:0, hn:0, hv:0, buy:{}, amt:{}, vis:{}, nb:0, na:0, nv:0, v:0, tot:0, sale:0};
+    AR.forEach(function(a){ o.buy[a.k]=0; o.amt[a.k]=0; o.vis[a.k]={m:0,f:0,kid:0} });
+    var x=obj(memo.days[i]);
+    o.wx=x.w||""; o.memo=x.m||""; o.hp=Number(x.hs)||0; o.hn=Number(x.hn)||0; o.hv=Number(x.hv)||0;
+    D[i]=o;
+  }
+  var ex={own:0,con:0}, sold={}, conSum=0;
+  raw.rows.forEach(function(s){
+    var o=D[+String(s.day).slice(8,10)]; if(!o) return;
+    var tot=Number(s.total)||0, sum=0, con=0;
+    (s.lines||[]).forEach(function(l){ sum+=(Number(l.price)||0)*(Number(l.qty)||0) });
+    var rate=sum>0?tot/sum:0;                          /* 値引きは明細の割合で分ける（分析と同じ） */
+    (s.lines||[]).forEach(function(l){
+      var p=Number(l.price)||0, q=Number(l.qty)||0, a=p*q*rate, isC=raw.cat[l.id]===Sales.CONSIGN, tx=Number(l.tx);
+      if(!(tx>=0)||l.tx==null) tx=10;                  /* 税率を残す前の古い会計 */
+      ex[isC?"con":"own"]+=a/(1+tx/100);
+      if(isC){ con+=a; if(p>0){ var k=l.id+"|"+p; if(!sold[k]) sold[k]={id:l.id,p:p,q:0}; sold[k].q+=q } }
+    });
+    if(!sum) ex.own+=tot/1.1;
+    o.sale+=tot; o.con+=con; conSum+=con; o.n++;
+    if(o.buy[s.area]!=null){ o.buy[s.area]++; o.amt[s.area]+=tot } else { o.nb++; o.na+=tot }
+  });
+  raw.visits.forEach(function(g){
+    var o=D[+String(g.day).slice(8,10)], n=Number(g.n)||0; if(!o) return;
+    o.v+=n;
+    if(o.vis[g.area]&&o.vis[g.area][g.kind]!=null) o.vis[g.area][g.kind]+=n; else o.nv+=n;
+  });
+  /* 円に丸める。日ごとの数字を足すと、月の合計とかならず同じになるようにする */
+  var cum=0, prev=0, T={own:0,con:0,hp:0,n:0,hn:0,hv:0,v:0,nb:0,na:0,nv:0,buy:{},amt:{},vis:{},va:{},days:0};
+  AR.forEach(function(a){ T.buy[a.k]=0; T.amt[a.k]=0; T.vis[a.k]={m:0,f:0,kid:0}; T.va[a.k]=0 });
+  for(i=1;i<=raw.last;i++){
+    var o=D[i]; cum+=o.con; var c=Math.round(cum+1e-6)-prev; prev+=c;
+    o.con=c; o.own=o.sale-c; o.tot=o.sale+o.hp;
+    o.open=!!(o.n||o.v);
+    if(o.n) T.days++;
+    ["own","con","hp","n","hn","hv","v","nb","na","nv"].forEach(function(k){ T[k]+=o[k] });
+    AR.forEach(function(a){ T.buy[a.k]+=o.buy[a.k]; T.amt[a.k]+=o.amt[a.k];
+      KD.forEach(function(q){ T.vis[a.k][q.k]+=o.vis[a.k][q.k]; T.va[a.k]+=o.vis[a.k][q.k] }) });
+  }
+  T.shop=T.own+T.con; T.tot=T.shop+T.hp;
+  T.ex={own:Math.round(ex.own), con:Math.round(ex.con), hp:Math.round(T.hp/1.1)};
+  T.ex.tot=T.ex.own+T.ex.con+T.ex.hp;
+  /* 歴博への報告額（分析 → 週次決算と同じ決まり。手で入れた数字があればそちら） */
+  var au=0, miss=0;
+  Object.keys(sold).forEach(function(k){ var r=sold[k], t=obj(raw.pr[r.id])[String(r.p)];
+    if(typeof t==="number") au+=Math.max(0,t-r.p)*r.q; else miss++ });
+  T.add=typeof raw.add==="number"?raw.add:au; T.miss=typeof raw.add==="number"?0:miss; T.rep=T.con+T.add;
+  /* 費用。収支表（pl）の月の計算と同じ */
+  var P=0,E=0,L=0,F=0;
+  Books.inPeriod("exp",raw.k).forEach(function(r){ var a=Number(r.amount)||0; if(FOOD.indexOf(r.cat)>=0) P+=a; else E+=a });
+  Books.inPeriod("labor",raw.k).forEach(function(r){ L+=Books.laborCost(r) });
+  Books.rows("fix").forEach(function(r){ F+=Books.fixAmount(r,{sales:T.shop,consign:T.con})||0 });
+  T.P=P; T.E=E; T.L=L; T.F=F; T.op=T.tot-P-L-E-F;
+  T.tax=memo.tax; T.net=T.tax===null?T.op:T.op-T.tax;
+  T.going=raw.k>=ymOf(new Date());                     /* まだ月が終わっていない */
+  return {D:D, T:T};
+}
+
+/* ---------- 絵を描く（これがそのままPDFになる） ---------- */
+var SC=1.5, FN='"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic",sans-serif';
+var BG="#DFF0D3", INK="#111", ORG="#D9912B", REDC="#B3261E";
+function pen(w,h){
+  var c=document.createElement("canvas"); c.width=Math.round(w*SC); c.height=Math.round(h*SC);
+  var g=c.getContext("2d"); g.scale(SC,SC); g.fillStyle=BG; g.fillRect(0,0,w,h); g.textBaseline="middle";
+  return {c:c, g:g,
+    box:function(x,y,w,h,fill,line,lw){ if(fill){ g.fillStyle=fill; g.fillRect(x,y,w,h) } if(line){ g.strokeStyle=line; g.lineWidth=lw||1; g.strokeRect(x,y,w,h) } },
+    /* 幅に入らなければ字を小さくする */
+    t:function(s,x,y,o){ o=o||{}; s=String(s); var z=o.z||15;
+      g.fillStyle=o.c||INK; g.textAlign=o.a||"left";
+      do{ g.font=(o.b||500)+" "+z+"px "+FN; if(!o.w||g.measureText(s).width<=o.w) break; z-=.5 }while(z>(o.min||7));
+      if(o.w&&g.measureText(s).width>o.w){ while(s.length>1&&g.measureText(s+"…").width>o.w) s=s.slice(0,-1); s+="…" }
+      g.fillText(s,x,y) }};
+}
+function stamp(){ var d=raw.at; return d.getFullYear()+"/"+pad(d.getMonth()+1)+"/"+pad(d.getDate())+" "+pad(d.getHours())+":"+pad(d.getMinutes()) }
+
+/* ① 日ごとの表（A4よこ） */
+function drawTable(R){
+  var W=2339,H=1654,p=pen(W,H),D=R.D,T=R.T;
+  var X0=36, LW=150, TW=136, PW=62, EW=118, GX=X0+LW+TW+PW+EW+14, CW=(W-36-GX)/31, y=34, RH=38;
+  function dx(d){ return GX+(d-1)*CW }
+  p.box(X0,y,96,RH,"#fff"); p.t(raw.y,X0+48,y+RH/2,{z:21,b:700,a:"center"}); p.box(X0+96,y,34,RH,null,INK,2); p.t("年",X0+113,y+RH/2,{z:17,b:700,a:"center"});
+  p.box(X0+136,y,70,RH,"#fff"); p.t(raw.m,X0+171,y+RH/2,{z:21,b:700,a:"center"}); p.box(X0+206,y,34,RH,null,INK,2); p.t("月",X0+223,y+RH/2,{z:17,b:700,a:"center"});
+  p.t("ZIPANG 月次報告"+(T.going?"（月の途中）":""),X0+254,y+RH/2,{z:16,b:700,w:GX-X0-262});
+  for(var d=1;d<=raw.last;d++){
+    var o=D[d], f=o.w===0?"#F8C9D0":o.w===6?"#FBE7A2":BG, c=o.w===0?REDC:o.w===6?"#9A6A00":INK;
+    p.box(dx(d),y,CW,RH,f,INK); p.t(d+"日",dx(d)+CW/2,y+RH/2,{z:16,b:700,a:"center",c:c});
+    p.box(dx(d),y+RH,CW,RH,f,INK); p.t(DOW[o.w],dx(d)+CW/2,y+RH*1.5,{z:16,b:600,a:"center",c:c});
+    var wc={"晴れ":"#EBAA87","曇り":"#C4C4C4","雨":"#5B93DD","雪":"#D7E6F7"}[o.wx]||"#fff";
+    p.box(dx(d),y+RH*2,CW,RH,wc,INK); if(o.wx) p.t(o.wx,dx(d)+CW/2,y+RH*2.5,{z:16,b:600,a:"center"});
+  }
+  p.t("全て税込み",X0+LW+TW-8,y+RH*2.5,{z:15,b:700,a:"right"}); p.t("率",X0+LW+TW+PW-6,y+RH*2.5,{z:15,b:700,a:"right",c:ORG}); p.t("税抜き",X0+LW+TW+PW+EW-4,y+RH*2.5,{z:15,b:700,a:"right",c:REDC});
+  y+=RH*3;
+  /* メモは、次のメモがある日の手前まで横にはみ出してよい */
+  for(d=1;d<=raw.last;d++) if(D[d].memo){
+    var e=d+1; while(e<=raw.last&&e<d+4&&!D[e].memo) e++;
+    p.t(D[d].memo,dx(d)+2,y+13,{z:13,b:700,c:REDC,w:Math.min((e-d)*CW,W-36-dx(d))-5,min:9});
+  }
+  y+=27;
+  /* 1行。v(日)が "" なら空欄 */
+  function row(label,total,rate,ext,v,o){
+    o=o||{};
+    if(o.head) p.box(X0+4,y+2,LW-8,RH-4,null,INK,1.5);
+    p.t(label,X0+LW/2,y+RH/2,{z:o.head?18:15,b:o.head?700:600,a:"center",w:LW-14});
+    if(total!==null) p.t(total,X0+LW+TW-8,y+RH/2,{z:o.head?20:18,b:700,a:"right",w:TW-12});
+    if(rate) p.t(rate,X0+LW+TW+PW-6,y+RH/2,{z:16,b:700,a:"right",c:ORG,w:PW});
+    if(ext!=null) p.t(ext,X0+LW+TW+PW+EW-4,y+RH/2,{z:15,b:700,a:"right",c:REDC,w:EW-6});
+    if(v) for(var i=1;i<=raw.last;i++){
+      p.box(dx(i),y,CW,RH,o.tint?BG:"#fff",INK);
+      var s=v(D[i]); if(s!=="") p.t(typeof s==="number"?num(s):s,dx(i)+CW-4,y+RH/2,{z:o.z||16,b:600,a:"right",w:CW-6,c:o.red&&s>=RED?REDC:INK});
+    }
+    y+=RH;
+  }
+  function gap(n){ y+=n||13 }
+  var op=function(f){ return function(o){ return o.open?f(o):"" } };             /* 開けていない日は空欄 */
+  var nz=function(f){ return function(o){ return f(o)||"" } };
+  row("総売上",num(T.tot),"",num(T.ex.tot),function(o){ return o.tot },{head:1,tint:1,red:1,z:14}); gap();
+  row("店舗売上",num(T.own),pct(T.own,T.tot),num(T.ex.own),op(function(o){ return o.own }),{z:14});
+  row("HP売上",num(T.hp),pct(T.hp,T.tot),num(T.ex.hp),nz(function(o){ return o.hp }),{z:14});
+  row("歴博商品売上",num(T.con),pct(T.con,T.tot),num(T.ex.con),op(function(o){ return o.con }),{z:14}); gap();
+  row("総購入者数",num(T.n+T.hn),"",null,function(o){ return o.n+o.hn },{head:1,tint:1});
+  row("店舗数",num(T.n),pct(T.n,T.n+T.hn),null,function(o){ return o.n },{tint:1});
+  row("HP件数",num(T.hn),pct(T.hn,T.n+T.hn),null,nz(function(o){ return o.hn })); gap();
+  AR.forEach(function(a){
+    p.t(a.buy,X0+LW/2,y+RH/2,{z:15,b:700,a:"center"}); p.t("購買率",X0+LW+TW-8,y+RH/2,{z:14,b:600,a:"right"}); p.t(pct(T.buy[a.k],T.va[a.k]),X0+LW+TW+PW-6,y+RH/2,{z:16,b:700,a:"right",c:ORG}); y+=RH-3;
+    row("件数",num(T.buy[a.k]),pct(T.buy[a.k],T.n),null,nz(function(o){ return o.buy[a.k] }));
+    row("売上",num(T.amt[a.k]),pct(T.amt[a.k],T.shop),null,nz(function(o){ return o.amt[a.k] }),{z:14}); gap(9);
+  });
+  if(T.nb){ row("区分なし 件数",num(T.nb),pct(T.nb,T.n),null,nz(function(o){ return o.nb })); row("区分なし 売上",num(T.na),pct(T.na,T.shop),null,nz(function(o){ return o.na }),{z:14}); gap(9) }
+  gap(4);
+  row("総来場者数",num(T.v+T.hv),"",null,function(o){ return o.v+o.hv },{head:1,tint:1});
+  row("店舗来店者数",num(T.v),pct(T.v,T.v+T.hv),null,function(o){ return o.v },{tint:1});
+  row("HP件数",num(T.hv),pct(T.hv,T.v+T.hv),null,nz(function(o){ return o.hv })); gap();
+  AR.forEach(function(a){
+    p.t(a.vis,X0+LW/2,y+RH/2,{z:15,b:700,a:"center"}); p.t(num(T.va[a.k]),X0+LW+TW-8,y+RH/2,{z:18,b:700,a:"right"}); p.t(pct(T.va[a.k],T.v),X0+LW+TW+PW-6,y+RH/2,{z:16,b:700,a:"right",c:ORG}); y+=RH-3;
+    KD.forEach(function(k){ row(k.nm,num(T.vis[a.k][k.k]),pct(T.vis[a.k][k.k],T.v),null,nz(function(o){ return o.vis[a.k][k.k] })) }); gap(9);
+  });
+  if(T.nv){ row("区分なし",num(T.nv),pct(T.nv,T.v),null,nz(function(o){ return o.nv })) }
+  p.t("作成 "+stamp()+"　営業 "+T.days+"日",W-36,H-20,{z:13,a:"right",c:"#555"});
+  p.end=y; return p.c;
+}
+
+/* ② 月のまとめ（A4たて） */
+function drawSum(R){
+  var W=1654,H=2339,p=pen(W,H),T=R.T,g=p.g;
+  function card(x,y,w,h,label,val,unit,rate,o){
+    o=o||{};
+    g.save(); g.shadowColor="rgba(0,0,0,.28)"; g.shadowBlur=9; g.shadowOffsetX=4; g.shadowOffsetY=4; g.fillStyle="#fff"; round(x,y,w,h,18); g.fill(); g.restore();
+    p.t(label,x+22,y+30,{z:o.lz||24,b:600,c:"#1B2B4B",w:w-40});
+    p.t(val,x+w-(unit?56:26),y+h*.62,{z:o.z||52,b:700,a:"right",w:w-(unit?86:50),c:o.c});
+    if(unit) p.t(unit,x+w-20,y+h*.72,{z:24,b:600,a:"right",c:"#1B2B4B"});
+    if(rate){ g.save(); g.shadowColor="rgba(0,0,0,.28)"; g.shadowBlur=9; g.shadowOffsetX=4; g.shadowOffsetY=4; g.fillStyle="#fff"; round(x+w+18,y+h-84,136,78,14); g.fill(); g.restore();
+      p.t(rate,x+w+86,y+h-44,{z:34,b:700,a:"center",w:120}) }
+  }
+  function round(x,y,w,h,r){ g.beginPath(); g.moveTo(x+r,y); g.arcTo(x+w,y,x+w,y+h,r); g.arcTo(x+w,y+h,x,y+h,r); g.arcTo(x,y+h,x,y,r); g.arcTo(x,y,x+w,y,r); g.closePath() }
+  function cap(x,y,s){ g.fillStyle="#fff"; round(x,y,s.length*30+44,54,10); g.fill(); p.t(s,x+22,y+28,{z:27,b:700,c:"#1B2B4B"}) }
+  p.t("ZIPANG　"+raw.y+"年"+raw.m+"月　月次報告"+(T.going?"（月の途中）":""),70,76,{z:44,b:700});
+  p.t("営業 "+T.days+"日　・　金額は税込　・　作成 "+stamp(),70,128,{z:23,c:"#444"});
+  var L=70, R2=870, y=176;
+  /* 左 */
+  card(L,y,650,176,"総売上",num(T.tot),"円",null,{z:76,lz:28});
+  card(L,y+200,470,134,"店舗売上",num(T.own),"円",pct(T.own,T.tot));
+  card(L,y+352,470,134,"HP売上",num(T.hp),"円",pct(T.hp,T.tot));
+  card(L,y+504,470,134,"歴博売上",num(T.con),"円",pct(T.con,T.tot));
+  card(L,y+656,470,134,"平均日商（総売上 ÷ 営業日数）",T.days?num(T.tot/T.days):"—","円");
+  cap(L,y+826,"購入数");
+  card(L,y+896,470,128,"店舗",num(T.n),"人",pct(T.n,T.n+T.hn));
+  card(L,y+1042,470,128,"HP",num(T.hn),"人",pct(T.hn,T.n+T.hn));
+  cap(L,y+1204,"来場数");
+  card(L,y+1274,470,128,"総来場数（店舗）",num(T.v),"人");
+  AR.forEach(function(a,i){ card(L,y+1420+i*146,470,128,a.s,num(T.va[a.k]),"人",pct(T.va[a.k],T.v)) });
+  card(L,y+1858,470,128,"総来場数（HP）",num(T.hv),"人");
+  /* 右 */
+  card(R2,y,540,200,T.tax===null?"営業利益（税引前）":"税引後当期純利益",num(T.net),"円",pct(T.net,T.tot),{z:70,lz:27,c:T.net<0?REDC:INK});
+  p.t(T.tax===null?"総売上 − PLコスト − 固定費 − 変動費":"営業利益 "+num(T.op)+" − 税金など "+num(T.tax),R2+4,y+226,{z:21,c:"#444",w:700});
+  card(R2,y+262,540,150,"PLコスト（P＋L）",num(T.P+T.L),"円",pct(T.P+T.L,T.tot));
+  card(R2,y+430,540,140,"Pコスト（仕入れ商品）",num(T.P),"円",pct(T.P,T.tot));
+  card(R2,y+588,540,140,"Lコスト（人件費）",num(T.L),"円",pct(T.L,T.tot));
+  cap(R2,y+762,"固定費"); card(R2,y+832,540,140,"固定費",num(T.F),"円",pct(T.F,T.tot));
+  cap(R2,y+1006,"変動費"); card(R2,y+1076,540,140,"変動費（仕入れ商品をのぞく）",num(T.E),"円",pct(T.E,T.tot));
+  cap(R2,y+1250,"購買率（購入 ÷ 来場）");
+  card(R2,y+1320,340,128,"店舗",pct(T.n,T.v)); card(R2+364,y+1320,340,128,"HP",pct(T.hn,T.hv));
+  AR.forEach(function(a,i){ card(R2+i*238,y+1466,226,128,a.s,pct(T.buy[a.k],T.va[a.k]),null,null,{z:46}) });
+  cap(R2,y+1628,"歴博委託商品");
+  card(R2,y+1698,704,140,"歴博への報告額",num(T.rep),"円",null,{z:56});
+  p.t("レジの売上 "+num(T.con)+" ＋ 自社で足す分 "+num(T.add),R2+4,y+1864,{z:21,c:"#444",w:700});
+  p.t("率は総売上（税込）に対する割合です。来場者の区分は来場数に対する割合です。",70,H-46,{z:20,c:"#555"});
+  return p.c;
+}
+var pages=[null,null];
+function draw(){
+  if(!raw) return;
+  var R=calc(); pages=[drawTable(R),drawSum(R)];
+  pages[0].className="land"; pages[1].className="port";
+  var pv=$("#pv"), sx=pv.scrollLeft; pv.innerHTML=""; pv.appendChild(pages[page]); pv.scrollLeft=sx;
+  var T=R.T, w="";
+  if(T.going) w+='<div class="warn"><b>まだ月の途中です。</b>月が終わってからPDFにしてください（いま作ると「月の途中」と入ります）。</div>';
+  if(Books.lastErr()) w+='<div class="warn"><b>経費を最新にできませんでした。</b>②の費用と利益が古いかもしれません。電波のよい所で開き直してください。</div>';
+  if(T.miss) w+='<div class="warn"><b>本当の値段がまだの委託商品が '+T.miss+'件あります。</b>「歴博への報告額」にその分が足されていません。<a href="../analyze/">分析 → 週次決算</a>で入れてください。</div>';
+  $("#warns").innerHTML=w;
+  bar();
+}
+
+/* ---------- 天気・メモ ---------- */
+function renderForm(){
+  var p=ym.split("-"), last=new Date(+p[0],+p[1],0).getDate(), h="", hp=false;
+  for(var d=1;d<=last;d++){
+    var w=new Date(+p[0],+p[1]-1,d).getDay(), x=obj(memo.days[d]);
+    if(x.hs||x.hn||x.hv) hp=true;
+    h+='<div class="dr" data-d="'+d+'"><span class="d s'+w+'">'+d+'日('+DOW[w]+')</span><span class="wx">'+
+      WX.map(function(k){ return '<button type="button" data-w="'+k+'" aria-pressed="'+(x.w===k)+'" aria-label="'+d+'日 '+k+'">'+(k==="晴れ"?"晴":k==="曇り"?"曇":k)+'</button>' }).join("")+'</span>'+
+      '<input class="m" data-f="m" type="text" maxlength="40" placeholder="メモ" value="'+esc(x.m||"")+'" aria-label="'+d+'日のメモ">'+
+      '<span class="hp">'+[["hs","HP売上"],["hn","件数"],["hv","来場"]].map(function(f){
+        return '<label>'+f[1]+'<input data-f="'+f[0]+'" type="text" inputmode="numeric" value="'+(x[f[0]]||"")+'"></label>' }).join("")+'</span></div>';
+  }
+  $("#days").innerHTML=h;
+  $("#hpOn").checked=hp; document.body.classList.toggle("hpon",hp);
+  $("#tax").value=memo.tax===null?"":memo.tax;
+}
+function toNum(t){ t=String(t||"").normalize("NFKC").replace(/[\s,¥\\円]/g,""); return t===""?"":/^\d{1,8}$/.test(t)?+t:null }
+var bad=false, saveErr="", busy=false;
+function bar(){
+  var el=$("#saveMsg"); el.className=(saveErr||bad)?"ng":"";
+  el.textContent=busy?"保存しています…":bad?"数字ではない所があります":saveErr||(dirty?"まだ保存していません":"保存ずみです");
+  $("#save").disabled=busy||!dirty||bad;
+}
+var tm=null;
+function changed(){ dirty=true; saveErr=""; bar(); clearTimeout(tm); tm=setTimeout(draw,350) }
+function setDay(d,f,v){
+  var x=Object.assign({},obj(memo.days[d])); if(v===""||v===0) delete x[f]; else x[f]=v;
+  if(Object.keys(x).length) memo.days[d]=x; else delete memo.days[d];
+}
+$("#days").addEventListener("click",function(e){
+  var b=e.target.closest("[data-w]"); if(!b||busy) return;
+  var r=b.closest(".dr"), on=b.getAttribute("aria-pressed")==="true";
+  r.querySelectorAll("[data-w]").forEach(function(x){ x.setAttribute("aria-pressed",String(x===b&&!on)) });
+  setDay(r.dataset.d,"w",on?"":b.dataset.w); changed();
+});
+function readNums(){       /* 数字の欄をぜんぶ見て、読めないものがあれば止める */
+  bad=false;
+  document.querySelectorAll('#days .hp input').forEach(function(i){
+    var n=toNum(i.value); i.style.borderColor=n===null?"var(--ng)":"";
+    if(n===null) bad=true; else setDay(i.closest(".dr").dataset.d,i.dataset.f,n);
+  });
+  var t=toNum($("#tax").value); $("#tax").style.borderColor=t===null?"var(--ng)":"";
+  if(t===null) bad=true; else memo.tax=t===""?null:t;
+}
+$("#days").addEventListener("input",function(e){
+  var i=e.target.closest("[data-f]"); if(!i) return;
+  if(i.dataset.f==="m") setDay(i.closest(".dr").dataset.d,"m",i.value.trim()); else readNums();
+  changed();
+});
+$("#tax").addEventListener("input",function(){ readNums(); changed() });
+$("#hpOn").addEventListener("change",function(){ document.body.classList.toggle("hpon",this.checked) });
+$("#save").addEventListener("click",async function(){
+  if(busy||bad) return;
+  busy=true; bar(); var k=memo.k, sent=JSON.stringify({days:memo.days,tax:memo.tax});
+  try{ await Sync.metaPut(metaKey(k),JSON.parse(sent)); if(memo.k===k&&JSON.stringify({days:memo.days,tax:memo.tax})===sent) dirty=false; saveErr="" }
+  catch(e){ saveErr="保存できませんでした。もう一度押してください" }
+  busy=false; bar();
+});
+
+/* ---------- PDF ---------- */
+function bytes(s){ var a=new Uint8Array(s.length); for(var i=0;i<s.length;i++) a[i]=s.charCodeAt(i)&255; return a }
+/* 絵を1枚ずつA4に貼る。よこ長の絵は、よこ向きのA4にする */
+function pdfBlob(cs){
+  var parts=[],off=[],len=0,n=cs.length;
+  function push(x){ var u=typeof x==="string"?bytes(x):x; parts.push(u); len+=u.length }
+  function o(i,f){ off[i]=len; push(i+" 0 obj\n"); f(); push("\nendobj\n") }
+  push("%PDF-1.4\n%\xE2\xE3\xCF\xD3\n");
+  o(1,function(){ push("<< /Type /Catalog /Pages 2 0 R >>") });
+  o(2,function(){ push("<< /Type /Pages /Kids ["+cs.map(function(_,i){ return (3+i*3)+" 0 R" }).join(" ")+"] /Count "+n+" >>") });
+  cs.forEach(function(c,i){
+    var b=3+i*3, land=c.width>c.height, PW=land?841.89:595.28, PH=land?595.28:841.89;
+    var jpg=bytes(atob(c.toDataURL("image/jpeg",0.92).split(",")[1])), ct="q "+PW+" 0 0 "+PH+" 0 0 cm /Im0 Do Q\n";
+    o(b,function(){ push("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 "+PW+" "+PH+"] /Resources << /XObject << /Im0 "+(b+1)+" 0 R >> >> /Contents "+(b+2)+" 0 R >>") });
+    o(b+1,function(){ push("<< /Type /XObject /Subtype /Image /Width "+c.width+" /Height "+c.height+" /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length "+jpg.length+" >>\nstream\n"); push(jpg); push("\nendstream") });
+    o(b+2,function(){ push("<< /Length "+ct.length+" >>\nstream\n"+ct+"endstream") });
+  });
+  var xr=len, tot=3+n*3, x="xref\n0 "+tot+"\n0000000000 65535 f \n";
+  for(var i=1;i<tot;i++) x+=("000000000"+off[i]).slice(-10)+" 00000 n \n";
+  push(x+"trailer\n<< /Size "+tot+" /Root 1 0 R >>\nstartxref\n"+xr+"\n%%EOF\n");
+  return new Blob(parts,{type:"application/pdf"});
+}
+function savePdf(which){
+  if(!raw) return;
+  clearTimeout(tm); draw();                           /* 打ったばかりの字も入れる */
+  var blob=pdfBlob(which===null?pages:[pages[which]]);
+  var name="ZIPANG_月次報告_"+raw.k+(which===null?"":which===0?"_日ごとの表":"_月のまとめ")+".pdf", file=null;
+  try{ file=new File([blob],name,{type:"application/pdf"}) }catch(e){}
+  var mobile=/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+  if(mobile&&file&&navigator.canShare&&navigator.canShare({files:[file]})){
+    navigator.share({files:[file],title:name}).catch(function(e){ if(!e||e.name!=="AbortError") download(blob,name) });
+    return;
+  }
+  download(blob,name);
+}
+function download(blob,name){
+  var u=URL.createObjectURL(blob), a=document.createElement("a");
+  a.href=u; a.download=name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(function(){ URL.revokeObjectURL(u) },60000);
+}
+$("#pdfAll").addEventListener("click",function(){ savePdf(null) });
+$("#pdfOne").addEventListener("click",function(){ savePdf(page) });
+$("#seg").addEventListener("click",function(e){
+  var b=e.target.closest("[data-p]"); if(!b) return;
+  page=+b.dataset.p; this.querySelectorAll("button").forEach(function(x){ x.setAttribute("aria-selected",String(x===b)) });
+  $("#pv").innerHTML=""; $("#pv").appendChild(pages[page]); $("#pv").scrollLeft=0;
+});
+document.querySelector(".nav").addEventListener("click",function(e){
+  var b=e.target.closest("[data-mv]"); if(!b||busy) return;
+  var p=ym.split("-"), nx=ymOf(new Date(+p[0],+p[1]-1+(+b.dataset.mv),1));
+  if(nx>ymOf(new Date())) return;
+  if(dirty&&!confirm("天気・メモをまだ保存していません。月を変えると消えます。変えますか？")) return;
+  dirty=false; bad=false; saveErr=""; clearTimeout(tm); ym=nx; load();
+});
+window.addEventListener("beforeunload",function(e){ if(dirty){ e.preventDefault(); e.returnValue="" } });
+document.addEventListener("visibilitychange",function(){ if(document.visibilityState==="visible"&&!busy) load() });
+/* 経費があとから届いたとき、描き直す */
+Books.onChange(function(){ if(raw&&!Books.busy()){ clearTimeout(tm); tm=setTimeout(draw,200) } });
+load();
+/* シフトに出ている人を、朝9:00を過ぎたら人件費に入れる（収支表と同じ） */
+LaborAuto.watch();
+
+if("serviceWorker" in navigator){
+  var hadSW=!!navigator.serviceWorker.controller, swR=false;
+  window.addEventListener("load",function(){ navigator.serviceWorker.register("../sw.js").catch(function(){}) });
+  navigator.serviceWorker.addEventListener("controllerchange",function(){ if(!hadSW||swR||dirty) return; swR=true; location.reload() });
+}
+})();
+</script>
+</body>
+</html>
