@@ -83,6 +83,34 @@ table.gu td.z{color:var(--ink-3)}
 .crep .ed{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:6px 0;font-size:13px}
 .crep .ed input{width:130px;font-size:17px;text-align:right;font-family:var(--mono);color:var(--ink);
   background:var(--surface);border:1px solid var(--line-2);border-radius:9px;padding:9px 11px}
+.crep .nt{font-size:12px;color:var(--ink-2);line-height:1.7}
+.crep .lk{border:none;background:none;color:var(--accent);font:inherit;font-weight:700;text-decoration:underline;padding:6px 4px;cursor:pointer}
+.crep .cpb{width:100%;margin-top:8px;padding:9px 0}
+.ctag{font-size:10.5px;font-weight:700;border-radius:8px;padding:1px 7px;background:var(--surface-2);color:var(--ink-2);white-space:nowrap}
+.ctag.au{background:var(--ok-bg);color:var(--ok)}
+.cpbg{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:80;display:flex;align-items:flex-end;justify-content:center}
+.cps{background:var(--surface);border-radius:18px 18px 0 0;width:100%;max-width:620px;max-height:92vh;max-height:92dvh;display:flex;flex-direction:column}
+.cph{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid var(--line);font-size:15px}
+.cpb0{overflow:auto;-webkit-overflow-scrolling:touch;padding:12px 16px;flex:1;min-height:0}
+.cpb0 h4{font-size:12.5px;color:var(--ink-2);margin:10px 0 2px}
+.cpb0 summary{font-size:12.5px;font-weight:700;color:var(--ink-2);padding:12px 0 6px;cursor:pointer}
+.cpr{display:flex;flex-wrap:wrap;align-items:center;gap:4px 7px;padding:9px 0;border-bottom:1px solid var(--line)}
+.cpr .nm{flex:1;min-width:0;font-size:13.5px;font-weight:600;word-break:break-word;line-height:1.5}
+.cpr .nm i{font-style:normal;font-family:var(--mono);font-size:12px;color:var(--ink-3)}
+.cpr .nm small{display:block;font-size:11.5px;font-weight:400;color:var(--ink-3)}
+.cpr input{width:84px;font-size:16px;text-align:right;font-family:var(--mono);color:var(--ink);background:var(--surface);
+  border:1px solid var(--line-2);border-radius:9px;padding:9px 9px}
+.cpr .u{font-size:12px;color:var(--ink-3)}
+.cpr .df{width:62px;text-align:right;font-family:var(--mono);font-size:12.5px;color:var(--am);font-weight:700}
+.cpr .ms{flex-basis:100%;text-align:right;font-size:11.5px;color:var(--am)}
+.cpr .ms:empty{display:none}
+.cpr .ms.ng,.cpf .er{color:var(--ng);font-weight:600}
+.cpf{border-top:1px solid var(--line);padding:11px 16px calc(14px + env(safe-area-inset-bottom,0px))}
+.cpf .tt{display:flex;justify-content:space-between;font-size:13.5px;margin-bottom:8px}
+.cpf .tt b{font-family:var(--mono);color:var(--am)}
+.cpf .er{font-size:12px;margin-bottom:6px}
+.cpf .er:empty{display:none}
+.cpf .btn{width:100%;padding:13px 0;font-size:15px}
 .crep .er{font-size:12px;color:var(--ng);font-weight:600;line-height:1.7}
 
 /* 週ごと */
@@ -322,7 +350,8 @@ h4.sub{font-size:12px;color:var(--ink-3);font-weight:600;margin:16px 0 8px;lette
           <b>種類</b>を「歴博委託商品」にした商品の売上です。
           <b>売上</b>はそれ以外ぜんぶです。<br>
           <b>歴博への報告額</b>は、レジの売上に、一の位を切り下げて売ったぶんの<b>不足分</b>を足した金額です。
-          不足分は月ごとに「金額を足す」から入れます。
+          商品ごとの<b>本当の値段</b>を入れておくと、<b>（本当の値段 − 売った値段）× 売れた数</b>で自動で出ます。
+          「直す」で、その月だけ手で入れることもできます。
           自社の負担なので、<b>売上・合計・客単価・収支表には入りません</b>。<br>
           値引きをしたお会計は、明細の金額の割合で2つに分けています。
           足すとかならず会計の合計と同じになります。<br>
@@ -997,11 +1026,17 @@ function renderWhen(){
 
 /* ---------- 歴博への報告額（2026-12-28） ----------
    売価が165円でも、一の位を切り下げて160円で売っている。歴博には165円ぶんで報告するので、
-   足りないぶんを月ごとに足せるようにする。負担は自社。
-   入れる場所は store_meta の con_add ＝ {"2026-12": 430, …}（SQLは足していない）。
+   足りないぶんを足した金額を出す。負担は自社。
+   足す分は2とおり：
+     自動 … 商品ごとの「本当の値段」− 売った値段 × 売れた数
+     手入力 … con_add にその月の数字があれば、そちらを使う（0円と入れてもよい）
+   入れる場所は store_meta（SQLは足していない）
+     con_add   ＝ {"2026-12": 430, …}
+     con_price ＝ {商品id: {"160":165}, …}  売った値段ごとに持つ。
+       値上げしても、前の売価で売った月の計算は変わらない。
    売上そのものには足さない（合計・客単価・家賃の歩合・収支表が変わってしまうため）。 */
-var K_CONADD="con_add";
-var conAdd=null;          /* null は「受け取れていない」。0円とは区別する */
+var K_CONADD="con_add", K_CONPR="con_price";
+var conAdd=null, conPr=null;   /* null は「受け取れていない」。0円や未登録とは区別する */
 var conVer=0;             /* 保存と行きちがいになった古い返事を捨てるため */
 var conEdit=null;         /* 入力中 {k:"2026-12", v:"打った字", busy, err} */
 function conMap(r){
@@ -1011,50 +1046,94 @@ function conMap(r){
 async function pullConAdd(){
   var ver=conVer;
   try{
-    var m=conMap(await Sync.metaGet(K_CONADD));
-    if(ver===conVer) conAdd=m;
-  }catch(e){ if(ver===conVer) conAdd=null }
+    var r=await Promise.all([Sync.metaGet(K_CONADD),Sync.metaGet(K_CONPR)]);
+    if(ver===conVer){ conAdd=conMap(r[0]); conPr=conMap(r[1]) }
+  }catch(e){ if(ver===conVer){ conAdd=null; conPr=null } }
 }
-function conNum(t){       /* 打った字を円に。読めないときは null */
+function conNum(t){       /* 打った字を円に。空は ""、読めないときは null */
   t=String(t==null?"":t).normalize("NFKC").replace(/[\s,¥\\円+]/g,"");
-  if(t==="") return 0;
+  if(t==="") return "";
   return /^\d{1,7}$/.test(t)?+t:null;
+}
+function conTrue(id,price){
+  var m=conPr&&conPr[id], v=m&&m[String(price)];
+  return typeof v==="number"?v:null;
+}
+/* その月に売れた委託商品を「商品 × 売った値段」ごとにまとめる */
+function conSold(){
+  var m={}, out=[];
+  monthRows(pick).forEach(function(s){
+    (s.lines||[]).forEach(function(l){
+      var p=Number(l.price)||0, q=Number(l.qty)||0;
+      if(catOf(l.id)!==CONSIGN||p<=0||!q) return;
+      var k=l.id+"|"+p;
+      if(!m[k]){ m[k]={k:k, id:l.id, p:p, q:0, no:l.no||"", name:l.name||"（名前なし）"}; out.push(m[k]) }
+      m[k].q+=q;
+    });
+  });
+  return out.sort(function(x,y){ return y.q-x.q });
+}
+/* 自動の計算。miss は「本当の値段」がまだの商品の数 */
+function conAuto(){
+  var o={sum:0, miss:0, n:0, raw:0};
+  conSold().forEach(function(r){
+    var t=conTrue(r.id,r.p);
+    o.raw+=r.p*r.q;
+    if(t===null) o.miss++;
+    else{ o.n++; o.sum+=Math.max(0,t-r.p)*r.q }
+  });
+  return o;
 }
 function conRepHTML(con){
   var k=monthPre(pick), reg=Math.round(con);
   if(conEdit&&conEdit.k!==k&&!conEdit.busy) conEdit=null;
   var h='<div class="crep"><div class="r"><span>委託商品の売上（レジ）</span><span class="x">'+yen(reg)+'</span></div>';
-  if(!conAdd)
-    return h+'<div class="er">足した金額を受け取れなかったので、報告額を出せません。電波のよい所で開き直してください。</div></div>';
-  var add=Number(conAdd[k])||0;
+  if(!conAdd||!conPr)
+    return h+'<div class="er">足す分を受け取れなかったので、報告額を出せません。電波のよい所で開き直してください。</div></div>';
+  var au=conAuto(), man=typeof conAdd[k]==="number", add=man?conAdd[k]:au.sum;
   if(conEdit&&conEdit.k===k){
     h+='<div class="ed"><label for="conIn">足す金額</label>'+
-      '<input id="conIn" type="text" inputmode="numeric" autocomplete="off" placeholder="0" value="'+esc(conEdit.v)+'"> 円'+
+      '<input id="conIn" type="text" inputmode="numeric" autocomplete="off" placeholder="'+(au.n?"自動 "+au.sum:"0")+'" value="'+esc(conEdit.v)+'"> 円'+
       '<button type="button" class="btn sm primary" data-con="save"'+(conEdit.busy?" disabled":"")+'>'+(conEdit.busy?"保存中…":"保存")+'</button>'+
       '<button type="button" class="btn sm" data-con="cancel"'+(conEdit.busy?" disabled":"")+'>やめる</button></div>'+
+      '<div class="nt">空にして保存すると、自動の計算に戻ります。</div>'+
       (conEdit.err?'<div class="er">'+esc(conEdit.err)+'</div>':"");
-    var n=conNum(conEdit.v); if(n!==null) add=n;
+    var n=conNum(conEdit.v); if(n!==null) add=(n===""?au.sum:n);
   }else{
-    h+='<div class="r"><span>足す分（自社の負担）</span>'+
-      (add?'<span class="x">＋'+yen(add)+'</span><button type="button" class="btn sm" data-con="edit">直す</button>'
+    h+='<div class="r"><span>足す分（自社の負担）'+
+      (man?' <span class="ctag">手入力</span>':au.n?' <span class="ctag au">自動</span>':"")+'</span>'+
+      (man||au.n?'<span class="x">＋'+yen(add)+'</span><button type="button" class="btn sm" data-con="edit">直す</button>'
           :'<button type="button" class="btn sm" data-con="edit" style="margin-left:auto">＋ 金額を足す</button>')+'</div>';
+    if(man&&au.n&&au.sum!==add)
+      h+='<div class="nt">自動の計算では '+yen(au.sum)+' です。<button type="button" class="lk" data-con="auto">自動にする</button></div>';
+    if(!man&&au.n&&au.miss)
+      h+='<div class="er">⚠ 本当の値段がまだの商品が '+au.miss+'件あります。その分は足されていません。</div>';
+    var off=au.raw-reg;
+    if(!man&&au.n&&off>=1)
+      h+='<div class="nt">この月の委託商品には、値引きが '+yen(off)+' あります。値引きのぶんは「足す分」に入れていません。</div>';
   }
-  return h+'<div class="r sum"><span>歴博への報告額</span><span class="x" id="conSum" data-reg="'+reg+'">'+yen(reg+add)+'</span></div></div>';
+  h+='<div class="r sum"><span>歴博への報告額</span><span class="x" id="conSum" data-reg="'+reg+'" data-auto="'+au.sum+'">'+yen(reg+add)+'</span></div>';
+  return h+'<button type="button" class="btn sm cpb" data-con="price">'+
+    (au.n||au.miss===0?'本当の値段・内訳を見る':'本当の値段を入れて、自動で計算する')+'</button></div>';
 }
 function conFocus(){ var i=$("#conIn"); if(i){ i.focus(); i.select() } }
+/* v：円の数字。"" は手入力をやめて自動に戻す */
+async function conPut(k,v){
+  /* ほかの端末が別の月を直していても消さないよう、いまの中身を受け取ってから書く */
+  var m=Object.assign({},conMap(await Sync.metaGet(K_CONADD)));
+  if(v==="") delete m[k]; else m[k]=v;
+  await Sync.metaPut(K_CONADD,m);
+  conVer++; conAdd=m;
+}
 async function conSave(){
   var ed=conEdit; if(!ed||ed.busy) return;
   var n=conNum(ed.v);
   if(n===null){ ed.err="数字だけで入れてください（例：430）"; renderWeeks(); conFocus(); return }
   ed.busy=true; ed.err=""; renderWeeks();
   try{
-    /* ほかの端末が別の月を直していても消さないよう、いまの中身を受け取ってから書く */
-    var m=Object.assign({},conMap(await Sync.metaGet(K_CONADD)));
-    if(n) m[ed.k]=n; else delete m[ed.k];
-    await Sync.metaPut(K_CONADD,m);
-    conVer++; conAdd=m; conEdit=null;
+    await conPut(ed.k,n); conEdit=null;
     renderWeeks();
-    toast(n?"報告額に "+yen(n)+" を足しました":"足す分をなしにしました");
+    toast(n===""?"手入力をやめました":"足す分を "+yen(n)+" にしました");
   }catch(e){
     ed.busy=false; ed.err="保存できませんでした。電波を確かめて、もう一度「保存」を押してください。";
     renderWeeks();
@@ -1062,11 +1141,18 @@ async function conSave(){
 }
 $("#weeks").addEventListener("click",function(e){
   var b=e.target.closest("[data-con]"); if(!b) return;
-  if(b.dataset.con==="edit"){
-    var k=monthPre(pick), a=Number((conAdd||{})[k])||0;
-    conEdit={k:k, v:a?String(a):"", busy:false, err:""};
+  var k=monthPre(pick), w=b.dataset.con;
+  if(w==="edit"){
+    var a=(conAdd||{})[k];
+    conEdit={k:k, v:typeof a==="number"?String(a):"", busy:false, err:""};
     renderWeeks(); conFocus();
-  }else if(b.dataset.con==="cancel"){ conEdit=null; renderWeeks() }
+  }else if(w==="cancel"){ conEdit=null; renderWeeks() }
+  else if(w==="price") cpOpen();
+  else if(w==="auto"){
+    b.disabled=true;
+    conPut(k,"").then(function(){ renderWeeks(); toast("自動の計算に戻しました") },
+      function(){ b.disabled=false; toast("保存できませんでした。もう一度押してください") });
+  }
   else conSave();
 });
 /* 打っているあいだも、下の報告額をその場で変える */
@@ -1074,10 +1160,115 @@ $("#weeks").addEventListener("input",function(e){
   if(e.target.id!=="conIn"||!conEdit) return;
   conEdit.v=e.target.value;
   var n=conNum(conEdit.v), o=$("#conSum");
-  if(n!==null&&o) o.textContent=yen(Number(o.dataset.reg)+n);
+  if(n!==null&&o) o.textContent=yen(Number(o.dataset.reg)+(n===""?Number(o.dataset.auto):n));
 });
 $("#weeks").addEventListener("keydown",function(e){
   if(e.target.id==="conIn"&&e.key==="Enter"&&!e.isComposing){ e.preventDefault(); conSave() }
+});
+
+/* ----- 本当の値段を入れる画面（下から出る） ----- */
+var cpS=null;             /* {rows, draft:{"id|160":"165"}, busy} */
+function cpOpen(){
+  if(!conPr) return;
+  var rs=conSold(), has={};
+  rs.forEach(function(r){ has[r.k]=1 });
+  var rest=[];
+  items.forEach(function(it){
+    var p=Number(it.price)||0, k=it.id+"|"+p;
+    if(String(it.cat||"")!==CONSIGN||p<=0||has[k]) return;
+    rest.push({k:k, id:it.id, p:p, q:0, no:it.no||"", name:it.name});
+  });
+  cpS={rows:rs.concat(rest), sold:rs.length, draft:{}, busy:false};
+  var el=document.createElement("div"); el.className="cpbg"; el.id="cpBg";
+  function rowH(r){
+    var t=conTrue(r.id,r.p);
+    return '<div class="cpr" data-k="'+esc(r.k)+'"><div class="nm">'+(r.no?'<i>'+esc(r.no)+'</i> ':"")+esc(r.name)+
+      '<small>売価 '+yen(r.p)+(r.q?' ・ '+r.q+'点':"")+'</small></div>'+
+      '<input type="text" inputmode="numeric" autocomplete="off" aria-label="'+esc(r.name)+'の本当の値段" value="'+(t===null?"":t)+'">'+
+      '<span class="u">円</span><span class="df"></span><div class="ms"></div></div>';
+  }
+  el.innerHTML='<div class="cps" role="dialog" aria-modal="true" aria-label="委託商品の本当の値段">'+
+    '<div class="cph"><b>委託商品の本当の値段</b><button type="button" class="btn sm" data-cp="close">閉じる</button></div>'+
+    '<div class="cpb0"><p class="note" style="margin:0 0 8px">一の位までの値段（例：165円）を入れると、<b>（本当の値段 − 売価）× 売れた数</b>を自動で足します。'+
+      '一度入れれば、次の月からもそのまま使います。</p>'+
+      '<h4>'+pick.m+'月に売れた商品</h4>'+
+      (rs.length?rs.map(rowH).join(""):'<div class="empty">この月はまだ売れていません。</div>')+
+      (rest.length?'<details'+(rs.length?"":" open")+'><summary>この月に売れていない商品（'+rest.length+'件）</summary>'+rest.map(rowH).join("")+'</details>':"")+
+      '<button type="button" class="btn sm" data-cp="same" style="margin-top:12px">空いている所は、売価と同じにする</button></div>'+
+    '<div class="cpf"><div class="tt"><span>'+pick.m+'月の足す分</span><b id="cpSum"></b></div><div class="er" id="cpErr"></div>'+
+      '<button type="button" class="btn primary" data-cp="save">保存</button></div></div>';
+  document.body.appendChild(el); document.body.style.overflow="hidden";
+  cpCalc();
+}
+function cpClose(){ var el=$("#cpBg"); if(el) el.remove(); document.body.style.overflow=""; cpS=null }
+/* 1行ずつの差額と、合計。まちがいがある行の数を返す */
+function cpCalc(){
+  var sum=0, bad=0, miss=0;
+  document.querySelectorAll("#cpBg .cpr").forEach(function(el,i){
+    var r=cpS.rows[i], n=conNum(el.querySelector("input").value), df=el.querySelector(".df"), ms=el.querySelector(".ms");
+    var er="", wn="";
+    df.textContent="";
+    if(n===null) er="数字だけで入れてください";
+    else if(n===""){ if(r.q) miss++ }
+    else if(n<r.p) er="売価より安くなっています";
+    else{
+      if(n-r.p>=10) wn="売価との差が "+(n-r.p)+"円あります。合っていますか？";
+      if(r.q){ df.textContent="＋"+yen((n-r.p)*r.q); sum+=(n-r.p)*r.q }
+    }
+    if(er) bad++;
+    ms.textContent=er||wn; ms.className="ms"+(er?" ng":"");
+  });
+  $("#cpSum").textContent=yen(sum)+(miss?"（まだ "+miss+"件）":"");
+  return bad;
+}
+async function cpSave(){
+  if(!cpS||cpS.busy) return;
+  if(cpCalc()){
+    $("#cpErr").textContent="赤い所を直してから、保存してください。";
+    var f=document.querySelector("#cpBg .ms.ng"); if(f){ var dt=f.closest("details"); if(dt) dt.open=true; f.closest(".cpr").scrollIntoView({block:"center"}) }
+    return;
+  }
+  var st=cpS, btn=document.querySelector('#cpBg [data-cp="save"]'), ch=[];
+  Object.keys(st.draft).forEach(function(k){
+    var r=st.rows.filter(function(x){ return x.k===k })[0]; ch.push({id:r.id, p:String(r.p), v:conNum(st.draft[k])});
+  });
+  if(!ch.length){ cpClose(); return }
+  st.busy=true; btn.disabled=true; btn.textContent="保存中…"; $("#cpErr").textContent="";
+  try{
+    /* 直した所だけを、いまの中身に重ねる */
+    var m=JSON.parse(JSON.stringify(conMap(await Sync.metaGet(K_CONPR))));
+    ch.forEach(function(c){
+      if(!m[c.id]||typeof m[c.id]!=="object") m[c.id]={};
+      if(c.v==="") delete m[c.id][c.p]; else m[c.id][c.p]=c.v;
+      if(!Object.keys(m[c.id]).length) delete m[c.id];
+    });
+    await Sync.metaPut(K_CONPR,m);
+    conVer++; conPr=m;
+    cpClose(); renderWeeks(); toast("本当の値段を保存しました");
+  }catch(e){
+    st.busy=false; btn.disabled=false; btn.textContent="保存";
+    $("#cpErr").textContent="保存できませんでした。電波を確かめて、もう一度「保存」を押してください。";
+  }
+}
+document.addEventListener("input",function(e){
+  var r=cpS&&e.target.closest("#cpBg .cpr"); if(!r) return;
+  cpS.draft[r.dataset.k]=e.target.value; $("#cpErr").textContent=""; cpCalc();
+});
+document.addEventListener("click",function(e){
+  if(!cpS||cpS.busy) return;
+  var b=e.target.closest("[data-cp]"), w=b?b.dataset.cp:(e.target.id==="cpBg"?"close":"");
+  if(w==="close"){
+    if(Object.keys(cpS.draft).length&&!confirm("まだ保存していません。閉じると、入れた値段は消えます。閉じますか？")) return;
+    cpClose();
+  }else if(w==="save") cpSave();
+  else if(w==="same"){
+    document.querySelectorAll("#cpBg .cpr").forEach(function(el,i){
+      if(el.closest("details:not([open])")) return;   /* 閉じて見えていない商品は埋めない */
+      var inp=el.querySelector("input"); if(inp.value.trim()!=="") return;
+      inp.value=cpS.rows[i].p; cpS.draft[cpS.rows[i].k]=inp.value;
+    });
+    cpCalc();
+  }
 });
 
 /* ---------- 週次決算（月曜〜日曜） ---------- */
