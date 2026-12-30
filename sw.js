@@ -1,5 +1,5 @@
 /* オフラインでも開けるようにする。直したら番号を1つ上げること。 */
-const CACHE = "store-v204";
+const CACHE = "store-v205";
 const SHELL = ["./","./index.html","./manifest.webmanifest","./icons/icon-192.png","./icons/icon-512.png",
   "./icons/apple-touch-icon.png","./icons/favicon-32.png",
   "./shift/","./shift/index.html","./shift/setup.html",
@@ -14,7 +14,7 @@ const SHELL = ["./","./index.html","./manifest.webmanifest","./icons/icon-192.pn
   "./visit/","./visit/index.html",
   "./fix/","./fix/index.html",
   "./tag/","./tag/index.html",
-  "./cost/","./cost/index.html","./pl/","./pl/index.html","./report/","./report/index.html",
+  "./cost/","./cost/index.html","./pl/","./pl/index.html","./report/","./report/index.html","./rekihaku/","./rekihaku/index.html","./shared/pdf.js",
   "./shared/theme.css","./shared/shift-format.js","./shared/sync.js","./shared/lock.js","./shared/big.js","./shared/receipt.js","./shared/books.js","./shared/sales.js","./shared/power.js","./shared/photos.js","./shared/laborauto.js"];
 self.addEventListener("install",(e)=>{e.waitUntil(caches.open(CACHE)
   /* cache:"reload" で必ずネットから取る（2026-12-02）。

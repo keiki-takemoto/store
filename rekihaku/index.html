@@ -1,0 +1,499 @@
+<!doctype html>
+<html lang="ja" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<script src="../shared/nozoom.js"></script>
+<title>歴博報告</title>
+<meta name="description" content="売上・平均日商・客単価を昨年とくらべて、歴博への報告にする画面。">
+<meta name="theme-color" content="#2BA55F">
+<link rel="icon" href="../icons/favicon-32.png" sizes="32x32">
+<link rel="stylesheet" href="../shared/theme.css">
+<style>
+html,body{touch-action:pan-x pan-y}
+.homebar{background:#2BA55F;color:#fff;display:flex;align-items:center;gap:8px;
+  padding:calc(env(safe-area-inset-top,0px) + 10px) 14px 10px;text-decoration:none;font-weight:700;font-size:15px}
+.homebar span{opacity:.85;font-weight:500;font-size:13px;margin-left:auto}
+main{max-width:860px;margin:0 auto;padding:14px 14px calc(28px + env(safe-area-inset-bottom,0px))}
+.nav{display:flex;align-items:center;gap:8px;margin-bottom:12px}
+.nav b{flex:1;text-align:center;font-size:17px}
+.nav .btn{min-width:48px;padding:9px 0}
+.card{padding:14px 15px;margin-bottom:12px}
+.card h2{font-size:14.5px;margin:0 0 8px}
+.note{font-size:12px;color:var(--ink-2);line-height:1.8;margin:8px 0 0}
+.warn{background:var(--warn-bg);color:var(--ink);border-radius:10px;padding:10px 12px;font-size:12.5px;line-height:1.7;margin-bottom:12px}
+.warn b{color:var(--warn)}
+.empty{font-size:13.5px;color:var(--ink-2);padding:26px 4px;text-align:center;line-height:1.9}
+.kpi{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:12px}
+.kpi .card{margin:0;min-width:0}
+.kpi .l{font-size:13px;font-weight:700;color:var(--ink-2)}
+.kpi .v{font-size:27px;font-weight:700;line-height:1.3;white-space:nowrap;margin:2px 0 6px}
+.kpi .r{font-size:15px;font-weight:700}
+.kpi .s{font-size:12px;color:var(--ink-2);line-height:1.65}
+.up{color:var(--ok)} .dn{color:var(--ng)}
+@media(max-width:640px){ .kpi{grid-template-columns:1fr} .kpi .card{display:grid;grid-template-columns:auto 1fr;column-gap:14px;align-items:center}
+  .kpi .l{grid-column:1/-1} .kpi .v{margin:0} .kpi .s{grid-column:1/-1} .kpi .r{text-align:right} }
+#an{margin:0;padding:0;list-style:none}
+#an li{font-size:14px;line-height:1.85;padding:7px 0;border-bottom:1px solid var(--line)}
+#an li:last-child{border-bottom:none}
+#an li:first-child{font-weight:700}
+.seg{display:flex;gap:6px;background:var(--surface-2);border-radius:11px;padding:4px;margin-bottom:10px}
+.seg button{flex:1;border:none;background:transparent;border-radius:9px;padding:9px 4px;cursor:pointer;
+  font-family:inherit;font-size:13.5px;font-weight:700;color:var(--ink-2)}
+.seg button[aria-selected="true"]{background:var(--surface);color:var(--accent);box-shadow:var(--shadow)}
+#ch{display:block;width:100%;height:240px;cursor:pointer}
+#tip{font-size:13px;text-align:center;min-height:24px;margin-top:4px}
+.tw{overflow-x:auto;-webkit-overflow-scrolling:touch}
+table{border-collapse:collapse;width:100%;font-size:13px;white-space:nowrap}
+th,td{padding:8px 7px;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums}
+thead th{font-size:11.5px;color:var(--ink-2);font-weight:600;padding:4px 7px}
+thead tr:first-child th{text-align:center;color:var(--ink);font-size:12.5px}
+tr>:first-child{position:sticky;left:0;background:var(--surface);text-align:left;font-weight:700}
+.g{border-left:1px solid var(--line-2)}
+tr.on td,tr.on th{background:var(--accent-2)}
+tr.sum td,tr.sum th{font-weight:700;border-top:2px solid var(--line-2)}
+.ly{color:var(--ink-2)}
+.acts{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.acts .btn{flex:1 1 220px;padding:13px 8px;font-size:15px}
+.chk{display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer}
+.chk input{width:20px;height:20px}
+.fr{padding:9px 0;border-bottom:1px solid var(--line);display:grid;grid-template-columns:44px 1.5fr 1fr 1fr;gap:6px 8px;align-items:end}
+.fr b{font-size:14px;padding-bottom:9px}
+.fr label{font-size:11.5px;color:var(--ink-2);min-width:0}
+.fr input{display:block;width:100%;font-size:16px;color:var(--ink);background:var(--surface);border:1px solid var(--line-2);border-radius:8px;padding:8px 9px;
+  text-align:right;font-family:var(--mono)}
+.fr input.bad{border-color:var(--ng);border-width:2px}
+.fr .c{grid-column:2/-1;font-size:12px;color:var(--ink-2);line-height:1.6}
+.fr .c.ng{color:var(--ng);font-weight:700}
+.savebar{position:sticky;bottom:0;background:var(--surface);border-top:1px solid var(--line);margin:0 -15px -14px;
+  padding:11px 15px calc(12px + env(safe-area-inset-bottom,0px));display:flex;align-items:center;gap:10px;border-radius:0 0 12px 12px}
+.savebar span{flex:1;font-size:12.5px;color:var(--ink-2);line-height:1.6}
+.savebar .ng{color:var(--ng);font-weight:700}
+.savebar .btn{padding:12px 26px}
+</style>
+</head>
+<body>
+<script src="../shared/lock.js"></script>
+<script>if(window.Lock) Lock.guard();</script>
+<a class="homebar" href="../">← ホーム<span>歴博報告</span></a>
+<main>
+  <div class="nav" id="nav"><button class="btn" data-mv="-1" aria-label="前の月">◀</button><b id="mLabel"></b><button class="btn" data-mv="1" aria-label="次の月">▶</button></div>
+  <div class="card" id="msgCard"><div class="empty" id="msg">受け取っています…</div></div>
+  <div id="body" hidden>
+    <div id="warns"></div>
+    <div class="kpi" id="kpi"></div>
+    <div class="card"><h2>分析</h2><ul id="an"></ul></div>
+    <div class="card">
+      <h2 id="chT"></h2>
+      <div class="seg" id="seg"><button data-m="s" aria-selected="true">売上</button><button data-m="a" aria-selected="false">平均日商</button><button data-m="u" aria-selected="false">客単価</button></div>
+      <canvas id="ch" role="img" aria-label="月ごとの今年と昨年の棒グラフ。同じ数字は下の表にあります"></canvas>
+      <div id="tip"></div>
+    </div>
+    <div class="card"><h2 id="tbT"></h2><div class="tw" id="tb"></div>
+      <p class="note" id="tbN"></p></div>
+    <div class="card">
+      <div class="acts"><button class="btn primary" id="pdf">この月の報告をPDFにする</button>
+        <label class="chk"><input type="checkbox" id="anOn" checked> 分析の文も入れる</label></div>
+      <p class="note">A4たて1枚です。利益や人件費は出ません。</p>
+    </div>
+    <div class="card" id="form">
+      <h2>手で入れる数字</h2>
+      <p class="note" style="margin:0 0 8px">レジの記録がない月は、ここに入れてください。<b>入れた月は、レジの記録よりこちらを使います。</b><br>
+        売上は<b>税込・店舗の合計（歴博委託商品もふくむ）</b>です。HP（ネット）の売上は入れません。</p>
+      <div class="nav" id="fnav"><button class="btn" data-fy="-1" aria-label="前の年">◀</button><b id="fLabel"></b><button class="btn" data-fy="1" aria-label="次の年">▶</button></div>
+      <div id="rows"></div>
+      <div class="savebar"><span id="saveMsg"></span><button class="btn primary" id="save">保存</button></div>
+    </div>
+    <p class="note"><b>計算のしかた</b><br>
+      ・平均日商 ＝ 売上 ÷ 営業日数（レジの月は、売上のあった日の数。きょうの分も入ります）<br>
+      ・客単価 ＝ 売上 ÷ 購入者数（レジの月は、お会計の数）<br>
+      ・昨年比 ＝ 今年 ÷ 昨年。100%より大きければ、昨年より多いです。<br>
+      ・月の途中の売上は、このペースで月末まで売れたときの「見込み」を昨年とくらべます。お休みの曜日はレジの記録から見分けています。</p>
+  </div>
+</main>
+<script src="../shared/sync.js"></script>
+<script src="../shared/sales.js"></script>
+<script src="../shared/pdf.js"></script>
+<script>
+(function(){
+"use strict";
+var $=function(s){return document.querySelector(s)};
+function pad(n){ return ("0"+n).slice(-2) }
+function ymOf(d){ return d.getFullYear()+"-"+pad(d.getMonth()+1) }
+function mk(y,m){ return y+"-"+pad(m) }
+function lastDay(k){ return new Date(+k.slice(0,4),+k.slice(5),0).getDate() }
+function num(n){ n=Math.round(Number(n)||0); return (n<0?"-":"")+Math.abs(n).toLocaleString("ja-JP") }
+function yen(n){ return n===null?"—":"¥"+num(n) }
+function syen(n){ n=Math.round(n); return !n?"±¥0":(n<0?"−":"＋")+"¥"+num(Math.abs(n)) }
+function rate(a,b){ return a!==null&&b?a/b*100:null }
+function pc(r){ return r===null?"—":r.toFixed(1)+"%" }
+function obj(v){ return (v&&typeof v==="object"&&!Array.isArray(v))?v:{} }
+var DOW=["日","月","火","水","木","金","土"];
+var KEY="rekihaku", K_CACHE="rekihaku.cache.v1";
+var REG0="2026-01";                 /* これより前に、このアプリのレジはない */
+var FY0=2020;
+
+var now=new Date(), thisM=ymOf(now), cur=thisM;
+/* 月のはじめは、終わった月を報告することが多い（月次報告と同じ） */
+if(now.getDate()<=10) cur=ymOf(new Date(now.getFullYear(),now.getMonth()-1,1));
+var fy=now.getFullYear(), metric="s", busy=false, dirty=false, saveErr="", seq=0;
+var reg={}, man={}, edit={};        /* reg: レジの月ごとの集計 / man: 手入力 {"2026-01":{s,d,n}} / edit: まだ保存していないもの */
+
+/* ---------- 受け取る ---------- */
+function say(t){ $("#msg").innerHTML=t; $("#msgCard").hidden=false; $("#body").hidden=true }
+function agg(rows){
+  var o={s:0,n:0,days:{}};
+  rows.forEach(function(r){ if(r.voided) return; var a=Number(r.total)||0, d=+String(r.day).slice(8,10);
+    o.s+=a; o.n++; o.days[d]=(o.days[d]||0)+a });
+  return o;
+}
+/* 終わった月の合計は端末に控えて、毎回ぜんぶの会計を受け取らないようにする。
+   あとから打ち消した会計も入るように、7日で取り直す。先月ぶんは毎回とる */
+function cacheGet(){ try{ return obj(JSON.parse(localStorage.getItem(K_CACHE))) }catch(e){ return {} } }
+async function load(){
+  var my=++seq; now=new Date(); thisM=ymOf(now);
+  if(!Sales.on()){ say('まだ置き場所につないでいません。<br><a href="../settings/#conn">設定 → 置き場所</a>でつないでください。'); return }
+  if($("#body").hidden) say("受け取っています…");
+  try{
+    var prevM=ymOf(new Date(now.getFullYear(),now.getMonth()-1,1)), ca=cacheGet(), got={}, ks=[], y=+REG0.slice(0,4), m=+REG0.slice(5);
+    for(;mk(y,m)<=thisM;){ ks.push(mk(y,m)); if(++m>12){ m=1; y++ } }
+    var ps=ks.map(function(k){
+      var c=ca[k];
+      if(k<prevM&&c&&c.v&&c.at>Date.now()-7*864e5&&c.at<=Date.now()){ got[k]=c.v; return null }
+      return Sales.rows(k+"-01",k+"-"+pad(lastDay(k))).then(function(r){
+        if(!r.connected) throw new Error("置き場所につながりませんでした");
+        got[k]=agg(r.rows); ca[k]={v:got[k],at:Date.now()} });
+    });
+    var mt=await Promise.all([Sync.metaGet(KEY)].concat(ps));
+    if(my!==seq) return;
+    reg=got; man=obj(mt[0]&&mt[0].v);
+    delete ca[thisM]; delete ca[prevM];
+    try{ localStorage.setItem(K_CACHE,JSON.stringify(ca)) }catch(e){}
+    $("#msgCard").hidden=true; $("#body").hidden=false;
+    if(!dirty) form();
+    draw();
+  }catch(e){
+    if(my!==seq) return;
+    say("受け取れませんでした。電波のよい所で、もう一度開いてください。");
+  }
+}
+
+/* ---------- 計算 ---------- */
+/* 1か月ぶん。無ければ null。
+   thin … 終わった月なのに、レジの記録が15日より少ない（使いはじめの月など）。昨年比には使わない */
+function mon(k){
+  var x=man[k], r=reg[k];
+  if(x&&typeof x.s==="number"&&k<thisM) return fill({k:k,src:"man",s:x.s,d:x.d||null,n:x.n||null});
+  if(r&&r.n){ var d=Object.keys(r.days).length;
+    return fill({k:k,src:"reg",s:r.s,d:d,n:r.n,days:r.days,going:k===thisM,thin:k<thisM&&d<15}) }
+  return null;
+}
+function fill(o){ o.a=o.d?o.s/o.d:null; o.u=o.n?o.s/o.n:null; o.c=o.d&&o.n?o.n/o.d:null; return o }
+function good(o){ return o&&!o.thin?o:null }
+function lyOf(k){ return mk(+k.slice(0,4)-1,+k.slice(5)) }
+/* お休みの曜日：レジの記録がある直近8週で、2回以上あったのに1度も売れていない曜日 */
+function closedDow(){
+  var seen=[0,0,0,0,0,0,0], hit=[0,0,0,0,0,0,0], first=null, i, t0=new Date(now.getFullYear(),now.getMonth(),now.getDate());
+  for(i=56;i>=1;i--){
+    var t=new Date(t0); t.setDate(t0.getDate()-i); var r=reg[ymOf(t)], s=r&&r.days[t.getDate()];
+    if(s) first=true; if(!first) continue;
+    seen[t.getDay()]++; if(s) hit[t.getDay()]++;
+  }
+  return seen.map(function(n,w){ return n>=2&&!hit[w] });
+}
+/* 月末までの見込み。きのうまでの平均日商が、残りの営業日も続くとしたとき */
+function forecast(o){
+  if(!o||!o.going) return null;
+  var td=now.getDate(), last=lastDay(o.k), cl=closedDow(), s=0,n=0,left=0,i;
+  for(i=1;i<td;i++) if(o.days[i]){ s+=o.days[i]; n++ }
+  if(n<3) return null;                        /* はじめの2日ほどでは当てにならない */
+  var a=s/n, t=o.days[td]||0;
+  for(i=td+1;i<=last;i++) if(!cl[new Date(now.getFullYear(),now.getMonth(),i).getDay()]) left++;
+  /* きょうの分。夕方6時を過ぎたら、もう終わった日として見る */
+  if(now.getHours()<18&&(t||!cl[now.getDay()])) t=Math.max(t,a);
+  return {s:s+t+a*left, left:left, d:n+(t?1:0)+left};
+}
+/* 売上の差を「営業日数・1日のお客さま・客単価」に分ける。3つを足すと差とぴったり合う */
+function split(p,q){
+  if(!(p.s>0&&q.s>0&&p.d&&q.d)) return null;
+  var L=p.s===q.s?p.s:(p.s-q.s)/Math.log(p.s/q.s), a=[{nm:"営業日数",v:L*Math.log(p.d/q.d)}];
+  if(p.c&&q.c) a.push({nm:"1日のお客さまの数",v:L*Math.log(p.c/q.c)},{nm:"客単価",v:L*Math.log(p.u/q.u)});
+  else a.push({nm:"平均日商",v:L*Math.log(p.a/q.a)});
+  return a;
+}
+function mName(k,o){ return (o&&o.yr?+k.slice(0,4)+"年":"")+(+k.slice(5))+"月" }
+
+function analyze(k){
+  var o=mon(k), q=good(mon(lyOf(k))), L=[], f=forecast(o), y=+k.slice(0,4), m=+k.slice(5), i;
+  if(!o) return ["この月の売上がまだありません。下の「手で入れる数字」に入れると、分析が出ます。"];
+  if(o.thin) return ["レジの記録が"+o.d+"日ぶんしかないので、この月は分析に使っていません。下の「手で入れる数字」に、1か月ぶんの数字を入れてください。"];
+  var nm=o.going?"今月":mName(k), pk=ymOf(new Date(y,m-2,1)), pr=good(mon(pk)), b=q||pr, bn=q?"昨年の"+m+"月":"先月（"+mName(pk)+"）";
+  /* 1. 結論 */
+  if(b){
+    if(o.going&&f){ L.push("このペースなら"+nm+"の売上は 約"+yen(Math.round(f.s/1000)*1000)+"。"+bn+"の "+pc(rate(f.s,b.s))+" になる見込みです。") }
+    else if(o.going) L.push("いまの売上は "+yen(o.s)+"。月のはじめなので、見込みはまだ出していません。");
+    else L.push(nm+"の売上は "+yen(o.s)+"。"+bn+(Math.round(o.s)===Math.round(b.s)?"と同じです。":"より "+yen(Math.abs(o.s-b.s))+(o.s>b.s?" 多く":" 少なく")+"、"+pc(rate(o.s,b.s))+" でした。"));
+  }else L.push(nm+"の売上は "+yen(o.s)+(o.going&&f?"。このペースなら月末で 約"+yen(Math.round(f.s/1000)*1000)+" の見込みです。":" でした。"));
+  /* 2. なぜ */
+  if(b&&!o.going){
+    var sp=split(o,b);
+    if(sp){
+      var big=sp.slice().sort(function(x,z){ return Math.abs(z.v)-Math.abs(x.v) })[0];
+      if(Math.abs(big.v)>=Math.max(1000,b.s*.005)) L.push("いちばん効いたのは「"+big.nm+"」です。差の内わけは "+sp.map(function(x){ return x.nm+" "+syen(x.v) }).join("、")+"。");
+      else L.push("営業日数・お客さまの数・客単価とも、ほぼ同じです。");
+    }
+  }
+  if(b&&o.a&&b.a){
+    var ra=rate(o.a,b.a), t="1日あたり（平均日商）は "+yen(o.a)+" で、"+bn+"の "+pc(ra)+"。", c=rate(o.c,b.c), u=rate(o.u,b.u);
+    if(c!==null&&u!==null){
+      t+="1日のお客さまは "+o.c.toFixed(1)+"人（"+pc(c)+"）、客単価は "+yen(o.u)+"（"+pc(u)+"）です。";
+      var cu=c>=101?1:c<=99?-1:0, uu=u>=101?1:u<=99?-1:0;
+      t+=cu>0&&uu>0?"お客さまも客単価も増えています。":cu<0&&uu<0?"お客さまも客単価も減っています。":cu>0&&uu<0?"お客さまは増えましたが、1人あたりの買い物は減っています。":
+         cu<0&&uu>0?"お客さまは減りましたが、1人あたりの買い物は増えています。":cu?"客単価はほぼ同じで、お客さまの数が動いています。":uu?"お客さまの数はほぼ同じで、客単価が動いています。":"どちらもほぼ同じです。";
+    }
+    L.push(t);
+  }
+  /* 3. 曜日（レジの月だけ） */
+  if(o.days&&o.d>=14){
+    var w=[0,1,2,3,4,5,6].map(function(x){ return {w:x,s:0,n:0} });
+    Object.keys(o.days).forEach(function(d){ if(o.going&&+d===now.getDate()) return; var x=w[new Date(y,m-1,+d).getDay()]; x.s+=o.days[d]; x.n++ });
+    w=w.filter(function(x){ return x.n>=2 }).sort(function(p,r){ return r.s/r.n-p.s/p.n });
+    if(w.length>=3){ var hi=w[0], lo=w[w.length-1]; L.push("曜日では"+DOW[hi.w]+"曜がいちばん多く（平均 "+yen(hi.s/hi.n)+"）、"+DOW[lo.w]+"曜がいちばん少ないです（平均 "+yen(lo.s/lo.n)+"）。") }
+  }
+  /* 4. 年の中での位置と、積み上げ */
+  if(!o.going&&o.a){
+    var ms=[]; for(i=1;i<=12;i++){ var z=good(mon(mk(y,i))); if(z&&!z.going&&z.a) ms.push(z) }
+    if(ms.length>=3){ var rk=ms.filter(function(z){ return z.a>o.a }).length+1; L.push("平均日商は、"+y+"年の終わった"+ms.length+"か月の中で"+(rk===1?"いちばん高い月です。":rk===ms.length?"いちばん低い月です。":rk+"番目に高い月です。")) }
+  }
+  var cs=cum(y,m); if(cs.n>=2) L.push(y+"年の積み上げ（昨年とくらべられる"+cs.n+"か月）は "+yen(cs.s)+" で、昨年の "+pc(rate(cs.s,cs.q))+"（"+syen(cs.s-cs.q)+"）です。");
+  if(!q) L.push("昨年"+m+"月の数字がまだないので、昨年比は出せません。"+(b?"かわりに先月とくらべています。":""));
+  return L;
+}
+/* 1月からその月までで、今年も昨年もそろっている終わった月だけを足す */
+function cum(y,m){
+  var r={n:0,s:0,q:0};
+  for(var i=1;i<=m;i++){ var a=good(mon(mk(y,i))), b=good(mon(mk(y-1,i))); if(a&&b&&!a.going){ r.n++; r.s+=a.s; r.q+=b.s } }
+  return r;
+}
+
+/* ---------- 画面 ---------- */
+function rt(r,lab,q){ return r===null?'<span class="ly">'+(q===null?"昨年の数字がまだありません":"昨年比は出せません")+'</span>':'<span class="'+(r>=100?"up":"dn")+'">'+(r>=100?"▲":"▼")+" "+(lab||"昨年比")+" "+pc(r)+"</span>" }
+function kpis(k){
+  var o=mon(k), q=good(mon(lyOf(k))), f=forecast(o), g=o&&o.going, t=!!(o&&o.thin);
+  if(!o) o={s:null,a:null,u:null};
+  var y=q||{s:null,a:null,u:null}, sr=t?null:g?(f?rate(f.s,y.s):null):rate(o.s,y.s);
+  return [
+    {l:"売上"+(g?"（"+now.getDate()+"日まで）":""), v:o.s, r:sr, lab:g?"見込みの昨年比":"昨年比", q:y.s, x:g&&f?"月末の見込み 約"+yen(Math.round(f.s/1000)*1000):"",
+      wait:g&&!f&&y.s!==null},
+    {l:g?"当月の平均日商":"平均日商", v:o.a, r:t?null:rate(o.a,y.a), lab:"昨年比", q:y.a, x:o.d?"営業 "+o.d+"日":""},
+    {l:"客単価", v:o.u, r:t?null:rate(o.u,y.u), lab:"昨年比", q:y.u, x:o.n?"購入 "+num(o.n)+"人":""}];
+}
+var P=[];
+function draw(){
+  var y=+cur.slice(0,4), m=+cur.slice(5), o=mon(cur), w="";
+  $("#mLabel").textContent=y+"年"+m+"月"+(cur===thisM?"（途中）":"");
+  document.querySelector('[data-mv="1"]').disabled=cur>=thisM;
+  if(o&&o.thin) w+='<div class="warn"><b>'+m+'月のレジの記録は'+o.d+'日ぶんだけです。</b>1か月ぶんではないので、昨年比には使っていません。下の「手で入れる数字」に入れると直ります。</div>';
+  $("#warns").innerHTML=w;
+  $("#kpi").innerHTML=kpis(cur).map(function(c){
+    return '<div class="card"><div class="l">'+c.l+'</div><div class="v">'+yen(c.v)+'</div><div class="r">'+(c.wait?'<span class="ly">見込みは4日目ごろから</span>':c.v===null?'<span class="ly">この月の数字がまだありません</span>':rt(c.r,c.lab,c.q))+'</div>'+
+      '<div class="s">'+(c.q!==null?"昨年 "+yen(c.q):"")+(c.q!==null&&c.x?"　":"")+c.x+'</div></div>' }).join("");
+  $("#an").innerHTML=analyze(cur).map(function(s){ return "<li>"+s+"</li>" }).join("");
+  $("#chT").textContent=y+"年と"+(y-1)+"年の月ごと";
+  $("#tbT").textContent=y+"年の一覧";
+  $("#tb").innerHTML=table(y);
+  $("#tbN").textContent=notes(y);
+  chart(); tip(m);
+}
+function notes(y){
+  var a=[],i,z; for(i=1;i<=12;i++){ [y,y-1].forEach(function(v){ z=mon(mk(v,i)); if(z&&z.thin) a.push(v+"年"+i+"月") }) }
+  return "合計は、終わった月の合計です。昨年比は、今年も昨年も数字がある月だけでくらべています。"+(a.length?"※ "+a.join("、")+"はレジの記録が1か月ぶんないので、合計と昨年比に入れていません。":"");
+}
+/* 表の中身。画面とPDFで同じものを使う */
+function rowsOf(y){
+  var R=[], T={s:0,d:0,sd:0,n:0,sn:0,k:0}, Q={s:0,d:0,sd:0,n:0,sn:0,k:0}, X={s:[0,0],a:[0,0,0,0],u:[0,0,0,0]};
+  function add(t,z){ t.k++; t.s+=z.s; if(z.d){ t.d+=z.d; t.sd+=z.s } if(z.n){ t.n+=z.n; t.sn+=z.s } }
+  for(var i=1;i<=12;i++){
+    var k=mk(y,i), a=mon(k), b=mon(lyOf(k)), ga=good(a), gb=good(b), g=!!(a&&a.going);
+    if(ga&&!g) add(T,ga); if(gb&&!gb.going) add(Q,gb);
+    if(ga&&gb&&!g){ X.s[0]+=ga.s; X.s[1]+=gb.s;
+      if(ga.d&&gb.d){ X.a[0]+=ga.s; X.a[1]+=ga.d; X.a[2]+=gb.s; X.a[3]+=gb.d }
+      if(ga.n&&gb.n){ X.u[0]+=ga.s; X.u[1]+=ga.n; X.u[2]+=gb.s; X.u[3]+=gb.n } }
+    R.push({m:i,k:k,lab:i+"月"+(g?"（途中）":a&&a.thin?"※":""),c:["s","a","u"].map(function(f){
+      return [a?a[f]:null, gb?gb[f]:null, ga&&gb&&!(g&&f==="s")?rate(a[f],gb[f]):null] })});
+  }
+  function q4(v){ return v[1]&&v[3]?v[0]/v[1]/(v[2]/v[3])*100:null }
+  R.push({m:0,lab:"合計・平均",c:[[T.k?T.s:null,Q.k?Q.s:null,X.s[1]?X.s[0]/X.s[1]*100:null],
+    [T.d?T.sd/T.d:null,Q.d?Q.sd/Q.d:null,q4(X.a)],[T.n?T.sn/T.n:null,Q.n?Q.sn/Q.n:null,q4(X.u)]]});
+  return R;
+}
+function table(y){
+  return '<table><thead><tr><th></th><th class="g" colspan="3">売上</th><th class="g" colspan="3">平均日商</th><th class="g" colspan="3">客単価</th></tr><tr><th>月</th>'+
+    '<th class="g">今年</th><th>昨年</th><th>昨年比</th>'.repeat(3)+'</tr></thead><tbody>'+
+    rowsOf(y).map(function(r){ return '<tr class="'+(r.k===cur?"on":r.m?"":"sum")+'"><th>'+r.lab+'</th>'+r.c.map(function(c){
+      return '<td class="g">'+(c[0]===null?"—":num(c[0]))+'</td><td class="ly">'+(c[1]===null?"—":num(c[1]))+'</td><td class="'+(c[2]===null?"":c[2]>=100?"up":"dn")+'">'+pc(c[2])+'</td>' }).join("")+'</tr>' }).join("")+'</tbody></table>';
+}
+
+/* ---------- 棒グラフ（画面とPDFで同じ） ---------- */
+var C1="#2a78d6", C0="#B9B3A6";       /* 今年＝青、昨年＝灰色（くらべる相手なので控えめに） */
+function plot(p,x,y,w,h,yr,f,z,sel){
+  var g=p.g, V=[], mx=0, i;
+  for(i=1;i<=12;i++){ var a=mon(mk(yr,i)), b=good(mon(mk(yr-1,i))); V.push([b?b[f]:null,a?a[f]:null,a]); mx=Math.max(mx,(b&&b[f])||0,(a&&a[f])||0) }
+  /* 見出し（どちらの色か） */
+  var lx=x; [[C1,yr+"年"],[C0,(yr-1)+"年"]].forEach(function(l){ p.round(lx,y+z*.1,z*.9,z*.9,3); g.fillStyle=l[0]; g.fill(); p.t(l[1],lx+z*1.3,y+z*.6,{z:z,c:"#57534A"}); lx+=z*6 });
+  y+=z*2.4; h-=z*2.4;
+  if(!mx){ p.t("まだ数字がありません",x+w/2,y+h/2,{z:z*1.1,a:"center",c:"#57534A"}); return {x:x,cw:w/12} }
+  var raw=mx/4, e=Math.pow(10,Math.floor(Math.log(raw)/Math.LN10)), st=[1,2,2.5,5,10].map(function(s){ return s*e }).filter(function(s){ return s>=raw })[0], top=Math.ceil(mx/st-1e-9)*st;
+  var ax=z*4.6, bh=h-z*3.2, X=x+ax, W=w-ax, cw=W/12, by=y+bh;
+  for(var t=0;t<=top+st/2;t+=st){ var ty=by-t/top*bh; g.fillStyle=t?"#E9E4D9":"#8B857A"; g.fillRect(X,Math.round(ty),W,1);
+    p.t(top>=100000?num(t/10000)+"万":num(t),X-z*.5,ty,{z:z*.92,a:"right",c:"#57534A"}) }
+  var bw=Math.min(cw*.34,z*2.2);
+  V.forEach(function(v,i){
+    var cx=X+cw*(i+.5);
+    if(sel===i+1){ g.fillStyle="rgba(39,73,109,.07)"; g.fillRect(X+cw*i,y-z*.4,cw,h+z*.4) }
+    [0,1].forEach(function(s){ if(!v[s]) return; var H=v[s]/top*bh, r=Math.min(4,H/2,bw/2), bx=s?cx+1:cx-1-bw;
+      g.fillStyle=s?C1:C0; g.globalAlpha=s&&(v[2].going||v[2].thin)?.5:1;
+      g.beginPath(); g.moveTo(bx,by); g.lineTo(bx,by-H+r); g.arcTo(bx,by-H,bx+r,by-H,r); g.arcTo(bx+bw,by-H,bx+bw,by-H+r,r); g.lineTo(bx+bw,by); g.closePath(); g.fill(); g.globalAlpha=1 });
+    p.t((i+1)+"月",cx,by+z*1.1,{z:z,a:"center",w:cw,b:sel===i+1?700:500,c:"#1B1A17"});
+    if(v[2]&&(v[2].going||v[2].thin)) p.t(v[2].going?"途中":"※",cx,by+z*2.3,{z:z*.85,a:"center",w:cw,c:"#57534A"});
+  });
+  return {x:X,cw:cw};
+}
+var geo=null;
+function chart(){
+  var c=$("#ch"), w=c.clientWidth, h=240, r=Math.max(2,window.devicePixelRatio||1); if(!w) return;
+  c.width=w*r; c.height=h*r; var g=c.getContext("2d"); g.scale(r,r); g.textBaseline="middle";
+  geo=plot(Pdf.on(g,c),0,0,w,h,+cur.slice(0,4),metric,w<500?10.5:13,+cur.slice(5));
+}
+function tip(m){
+  var y=+cur.slice(0,4), a=mon(mk(y,m)), b=good(mon(mk(y-1,m))), va=a?a[metric]:null, vb=b?b[metric]:null;
+  $("#tip").innerHTML="<b>"+m+"月</b>　"+y+"年 "+yen(va)+"　／　"+(y-1)+"年 "+yen(vb)+(good(a)&&b&&!(a.going&&metric==="s")&&rate(va,vb)!==null?"　（"+pc(rate(va,vb))+"）":"");
+}
+function hit(e){ if(!geo) return 0; var b=$("#ch").getBoundingClientRect(), i=Math.floor((e.clientX-b.left-geo.x)/geo.cw)+1; return i>=1&&i<=12?i:0 }
+$("#ch").addEventListener("pointermove",function(e){ var m=hit(e); if(m) tip(m) });
+$("#ch").addEventListener("pointerleave",function(){ tip(+cur.slice(5)) });
+$("#ch").addEventListener("click",function(e){ var m=hit(e), k=m&&mk(+cur.slice(0,4),m); if(k&&k<=thisM){ cur=k; draw() } else if(m) tip(m) });
+$("#seg").addEventListener("click",function(e){ var b=e.target.closest("[data-m]"); if(!b) return; metric=b.dataset.m;
+  this.querySelectorAll("button").forEach(function(x){ x.setAttribute("aria-selected",String(x===b)) }); chart(); tip(+cur.slice(5)) });
+var rz; window.addEventListener("resize",function(){ clearTimeout(rz); rz=setTimeout(function(){ if(!$("#body").hidden) chart() },150) });
+$("#nav").addEventListener("click",function(e){ var b=e.target.closest("[data-mv]"); if(!b) return;
+  var k=ymOf(new Date(+cur.slice(0,4),+cur.slice(5)-1+(+b.dataset.mv),1)); if(k>thisM||+k.slice(0,4)<FY0) return; cur=k; if(!$("#body").hidden) draw(); else $("#mLabel").textContent=(+k.slice(0,4))+"年"+(+k.slice(5))+"月" });
+
+/* ---------- PDF（A4たて1枚） ---------- */
+function wrap(g,s,w){
+  var out=[], l=""; Array.from(s).forEach(function(ch){
+    if(l&&g.measureText(l+ch).width>w&&!/[、。）％%]/.test(ch)){
+      /* 数字の途中では切らない */
+      var m=/[¥\d,.%−＋]+$/.exec(l); if(m&&/[\d,.%]/.test(ch)&&m[0].length<l.length){ out.push(l.slice(0,-m[0].length)); l=m[0] } else { out.push(l); l="" }
+    }
+    l+=ch }); if(l) out.push(l); return out;
+}
+function page(){
+  var W=1654,H=2339,M=84,p=Pdf.pen(W,H,"#fff"),g=p.g,y=+cur.slice(0,4),m=+cur.slice(5),o=mon(cur), A="#1B2B4B", G="#57534A";
+  p.t("ZIPANG　売上報告",M,92,{z:42,b:700,c:A}); p.t(y+"年"+m+"月"+(o&&o.going?"（"+now.getDate()+"日まで）":""),W-M,92,{z:36,b:700,a:"right",c:A});
+  p.t("金額は税込",M,146,{z:21,c:G}); p.t("作成 "+now.getFullYear()+"/"+pad(now.getMonth()+1)+"/"+pad(now.getDate()),W-M,146,{z:21,a:"right",c:G});
+  g.fillStyle=A; g.fillRect(M,176,W-M*2,3);
+  var cw=(W-M*2-48)/3, Y=206;
+  kpis(cur).forEach(function(c,i){
+    var x=M+i*(cw+24); p.round(x,Y,cw,232,14); g.fillStyle="#F5F3EE"; g.fill();
+    p.t(c.l,x+26,Y+38,{z:25,b:700,c:G,w:cw-50}); p.t(yen(c.v),x+26,Y+98,{z:54,b:700,w:cw-50});
+    p.t(c.r===null?"昨年比 —":(c.r>=100?"▲ ":"▼ ")+c.lab+" "+pc(c.r),x+26,Y+156,{z:27,b:700,c:c.r===null?G:c.r>=100?"#2F7A55":"#AE322A",w:cw-50});
+    p.t((c.q!==null?"昨年 "+yen(c.q)+"　":"")+c.x,x+26,Y+197,{z:20,c:G,w:cw-50}) });
+  Y=486; p.t("売上の月ごと",M,Y,{z:27,b:700,c:A}); plot(p,M,Y+34,W-M*2,390,y,"s",21,m);
+  Y=960; p.t(y+"年の一覧",M,Y,{z:27,b:700,c:A}); Y+=32;
+  var x0=M+150, c3=(W-M-x0)/9, RH=44, R=rowsOf(y);
+  ["売上","平均日商","客単価"].forEach(function(s,i){ p.t(s,x0+c3*(i*3+1.5),Y+20,{z:21,b:700,a:"center"}) }); Y+=40;
+  for(var i=0;i<9;i++) p.t(["今年","昨年","昨年比"][i%3],x0+c3*(i+1)-12,Y+16,{z:18,a:"right",c:G}); Y+=36;
+  var ty=Y;
+  R.forEach(function(r){
+    if(r.k===cur){ g.fillStyle="#E3EAF2"; g.fillRect(M,Y,W-M*2,RH) }
+    g.fillStyle=r.m?"#E4DFD4":"#57534A"; g.fillRect(M,Y,W-M*2,r.m?1:2);
+    p.t(r.lab,M+8,Y+RH/2,{z:20,b:700,w:140});
+    r.c.forEach(function(c,i){ [0,1,2].forEach(function(j){ var v=c[j];
+      p.t(j===2?pc(v):v===null?"—":num(v),x0+c3*(i*3+j+1)-12,Y+RH/2,{z:20,b:j===1||(j===2&&v===null)?500:r.m&&j===0?600:700,a:"right",w:c3-14,c:j===1||v===null?G:j===2?(v>=100?"#2F7A55":"#AE322A"):"#111"}) }) });
+    Y+=RH });
+  g.fillStyle="#E4DFD4"; [0,3,6].forEach(function(i){ g.fillRect(x0+c3*i+4,ty-70,1,Y-ty+70) });
+  Y+=22; g.font="500 18px sans-serif"; wrap(g,notes(y),W-M*2-60).forEach(function(l){ p.t(l,M,Y,{z:18,c:G}); Y+=26 });
+  if($("#anOn").checked&&o){
+    Y+=26; p.t("この月について",M,Y,{z:27,b:700,c:A}); Y+=42;
+    /* 「まだ数字がない」という店の中の案内は、報告には入れない */
+    var L=analyze(cur).filter(function(s){ return !/まだないので|手で入れる数字/.test(s) }), z=22, all, lh;
+    do{ p.t("",0,0,{z:z}); lh=z*1.6; all=L.map(function(s){ return wrap(g,s,W-M*2-60) }); var n=all.reduce(function(a,b){ return a+b.length },0); if(Y+n*lh+all.length*8<H-70) break; z-=1 }while(z>13);
+    all.forEach(function(ls){ ls.forEach(function(l,i){ if(!i) p.t("・",M,Y,{z:z}); p.t(l,M+z*1.2,Y,{z:z}); Y+=lh }); Y+=8 });
+  }
+  return p.c;
+}
+$("#pdf").addEventListener("click",function(){ Pdf.save([page()],"ZIPANG_歴博報告_"+cur+".pdf") });
+
+/* ---------- 手で入れる ---------- */
+function toNum(t){ t=String(t||"").normalize("NFKC").replace(/[\s,¥\\円日人]/g,""); return t===""?null:/^\d{1,9}$/.test(t)?+t:NaN }
+function val(k){ return edit[k]||(function(){ var x=obj(man[k]); return {s:x.s==null?"":String(x.s),d:x.d?String(x.d):"",n:x.n?String(x.n):""} })() }
+function chk(k){
+  var v=val(k), s=toNum(v.s), d=toNum(v.d), n=toNum(v.n), last=lastDay(k), r={s:s,d:d,n:n,err:"",bad:[]};
+  if(s!==s) r.bad.push("s"); if(d!==d) r.bad.push("d"); if(n!==n) r.bad.push("n");
+  if(r.bad.length) r.err="数字だけで入れてください";
+  else if(s===null&&(d!==null||n!==null)){ r.err="売上も入れてください"; r.bad=["s"] }
+  else if(d!==null&&(d<1||d>last)){ r.err="営業日数は1〜"+last+"日で入れてください"; r.bad=["d"] }
+  return r;
+}
+function calcLine(k){
+  var c=chk(k), g=reg[k], h="";
+  if(c.err) return {t:c.err,ng:true};
+  if(c.s!==null){ h="平均日商 "+(c.d?yen(c.s/c.d):"—（営業日数を入れると出ます）")+"　客単価 "+(c.n?yen(c.s/c.n):"—（購入者数を入れると出ます）") }
+  else if(g&&g.n) h="レジの記録を使っています："+yen(g.s)+"・"+Object.keys(g.days).length+"日・"+num(g.n)+"人";
+  if(c.s!==null&&g&&g.n) h+="<br>（レジの記録は "+yen(g.s)+"・"+Object.keys(g.days).length+"日・"+num(g.n)+"人）";
+  return {t:h};
+}
+function form(){
+  $("#fLabel").textContent=fy+"年";
+  document.querySelector('[data-fy="1"]').disabled=fy>=now.getFullYear(); document.querySelector('[data-fy="-1"]').disabled=fy<=FY0;
+  var h=""; for(var i=1;i<=12;i++){ var k=mk(fy,i); if(k>thisM) break;
+    if(k===thisM){ h+='<div class="fr"><b>'+i+'月</b><div class="c" style="padding-bottom:9px">今月はレジから自動で入ります</div></div>'; break }
+    var v=val(k);
+    h+='<div class="fr" data-k="'+k+'"><b>'+i+'月</b>'+[["s","売上（円）"],["d","営業日数"],["n","購入者数"]].map(function(f){
+      return '<label>'+f[1]+'<input data-f="'+f[0]+'" type="text" inputmode="numeric" autocomplete="off" aria-label="'+i+'月の'+f[1]+'"></label>' }).join("")+'<div class="c"></div></div>' }
+  $("#rows").innerHTML=h;
+  document.querySelectorAll("#rows [data-k]").forEach(function(r){ var v=val(r.dataset.k); r.querySelectorAll("input").forEach(function(x){ x.value=v[x.dataset.f] }); line(r) });
+  bar();
+}
+function line(r){ var k=r.dataset.k, c=calcLine(k), e=r.querySelector(".c"), b=chk(k).bad; e.innerHTML=c.t; e.className="c"+(c.ng?" ng":"");
+  r.querySelectorAll("input").forEach(function(x){ x.classList.toggle("bad",b.indexOf(x.dataset.f)>=0) }) }
+function badK(){ return Object.keys(edit).filter(function(k){ return chk(k).err }).sort() }
+function bar(){
+  var b=badK(), el=$("#saveMsg"); el.className=b.length||saveErr?"ng":"";
+  el.textContent=busy?"保存しています…":b.length?b.map(function(k){ return mName(k,{yr:1}) }).join("、")+"を直してください":saveErr||(dirty?"まだ保存していません":"保存ずみです");
+  $("#save").disabled=busy||!dirty||!!b.length;
+}
+$("#rows").addEventListener("input",function(e){
+  var r=e.target.closest("[data-k]"); if(!r) return; var k=r.dataset.k, v=Object.assign({},val(k)); v[e.target.dataset.f]=e.target.value; edit[k]=v;
+  dirty=true; saveErr=""; line(r); bar();
+});
+$("#fnav").addEventListener("click",function(e){ var b=e.target.closest("[data-fy]"); if(!b) return; var y=fy+(+b.dataset.fy); if(y<FY0||y>now.getFullYear()) return; fy=y; form() });
+$("#save").addEventListener("click",async function(){
+  if(busy||badK().length) return;
+  busy=true; saveErr=""; bar();
+  var sent={}, ks=Object.keys(edit); ks.forEach(function(k){ sent[k]=JSON.stringify(edit[k]) });
+  try{
+    /* ほかの端末で入れた月を消さないように、いまの中身を取ってから、直した月だけ書きかえる */
+    var v=Object.assign({},obj((await Sync.metaGet(KEY)).v));
+    ks.forEach(function(k){ var c=chk(k); if(c.s===null) delete v[k]; else { v[k]={s:c.s}; if(c.d) v[k].d=c.d; if(c.n) v[k].n=c.n } });
+    await Sync.metaPut(KEY,v); man=v;
+    ks.forEach(function(k){ if(JSON.stringify(edit[k])===sent[k]) delete edit[k] });
+    dirty=Object.keys(edit).length>0; draw();
+    document.querySelectorAll("#rows [data-k]").forEach(line);
+  }catch(e){ saveErr="保存できませんでした。もう一度押してください" }
+  busy=false; bar();
+});
+window.addEventListener("beforeunload",function(e){ if(dirty){ e.preventDefault(); e.returnValue="" } });
+document.addEventListener("visibilitychange",function(){ if(document.visibilityState==="visible"&&!busy) load() });
+load();
+
+if("serviceWorker" in navigator){
+  var hadSW=!!navigator.serviceWorker.controller, swR=false;
+  window.addEventListener("load",function(){ navigator.serviceWorker.register("../sw.js").catch(function(){}) });
+  navigator.serviceWorker.addEventListener("controllerchange",function(){ if(!hadSW||swR||dirty) return; swR=true; location.reload() });
+}
+})();
+</script>
+</body>
+</html>
