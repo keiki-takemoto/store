@@ -111,6 +111,7 @@ td.no{font-family:var(--mono);color:var(--ink-3);white-space:nowrap;font-size:12
 td.z{color:var(--ink-3)}
 tfoot td{font-weight:800;border-top:2px solid var(--line);border-bottom:none}
 .tw{overflow-x:auto;-webkit-overflow-scrolling:touch}
+td .lo{display:block;font-size:11.5px;font-weight:500;color:var(--ink-2)}
 .lowrow td{background:var(--ng-bg)}
 .lowrow td.nm{color:var(--ng);font-weight:700}
 
@@ -167,6 +168,7 @@ textarea.cp{width:100%;margin-top:10px;font-family:var(--mono);font-size:12px;li
 <a class="homebar" href="../">← ホーム<span>在庫管理</span></a>
 
 <header class="top"><div class="tabs" role="tablist">
+  <button class="tab" data-v="map" aria-selected="false">🗺️ 図面</button>
   <button class="tab" data-v="zai" aria-selected="true">📦 在庫</button>
   <button class="tab" data-v="nohin" aria-selected="false">🚚 納品</button>
   <button class="tab" data-v="tana" aria-selected="false">🔢 棚卸し</button>
@@ -176,6 +178,9 @@ textarea.cp{width:100%;margin-top:10px;font-family:var(--mono);font-size:12px;li
   <div id="noneCard" hidden><div class="card"><div class="sec">
     <div class="empty" id="noneMsg"></div>
   </div></div></div>
+
+  <!-- ========== 図面（2026-12-31。中身は shared/shopmap.js） ========== -->
+  <section id="v-map" hidden></section>
 
   <!-- ========== 在庫 ========== -->
   <section id="v-zai">
@@ -241,16 +246,19 @@ textarea.cp{width:100%;margin-top:10px;font-family:var(--mono);font-size:12px;li
   <section id="v-tana" hidden>
     <p class="lead">月に1回、お店の商品を数えて、在庫の数を本当の数に合わせます。</p>
     <!-- 月次の棚卸し。スタッフが数える（その場で在庫になる）→ 店長が確かめる -->
-    <a class="listlink" href="./count.html">🔢 今月の棚卸し（数を打つ・だれでも） <span>›</span></a>
+    <a class="listlink" href="#map" id="toMap">🗺️ 図面の棚ごとに数える（だれでも） <span>›</span></a>
+    <a class="listlink" href="./count.html">🔢 カテゴリーごとに数える（だれでも） <span>›</span></a>
     <a class="listlink" href="./review.html">🔒 棚卸しの確認・帳簿との差（店長） <span>›</span></a>
     <!-- 2026-12-12 竹本さんの指示で隠した。ページは残してあるので ./list.html で開ける
     <a class="listlink" href="./list.html">📋 棚卸しリスト（番号順の一覧） <span>›</span></a> -->
-    <p class="note">数えた数は、打ったその場で在庫になります。帳簿とどれだけ違ったかは、店長が「確認」の画面で見ます。</p>
+    <p class="note">数えた数は、打ったその場で在庫になります。棚ごとに数えるときは、その商品が置いてある棚をぜんぶ数えたところで、合計が在庫になります。帳簿とどれだけ違ったかは、店長が「確認」の画面で見ます。</p>
   </section>
 </main>
 
 <script src="../shared/sync.js"></script>
 <script src="../shared/sales.js"></script>
+<script src="../shared/tana.js"></script>
+<script src="../shared/shopmap.js"></script>
 <script>
 (function(){
 "use strict";
@@ -326,6 +334,7 @@ async function load(quiet){
     rows=r.rows||[];
     items=await pullItems();
     await applyRep();
+    ShopMap.setItems(items.slice().sort(byNo));
     var d=new Date();
     $("#upd").textContent=d.getFullYear()+"/"+pad2(d.getMonth()+1)+"/"+pad2(d.getDate())+" "+
       pad2(d.getHours())+":"+pad2(d.getMinutes())+":"+pad2(d.getSeconds());
@@ -564,7 +573,7 @@ function renderCats(){
       if(isLow(it)) lw++;
       body+='<tr'+(isLow(it)?' class="lowrow"':'')+'>'+
         '<td class="no">'+esc(it.no||"")+'</td>'+
-        '<td class="nm">'+esc(it.name)+(it.rep?'<span class="badge">報告</span>':'')+'</td>'+
+        '<td class="nm">'+esc(it.name)+(it.rep?'<span class="badge">報告</span>':'')+(ShopMap.label(it.id)?'<small class="lo">棚 '+esc(ShopMap.label(it.id))+'</small>':'')+'</td>'+
         '<td class="n'+(n===null?" z":"")+'">'+(n===null?"—":n)+'</td>'+
         '<td class="n'+(q?"":" z")+'">'+(q?q:"—")+'</td>'+
         '<td class="n'+(q?"":" z")+'">'+(q?yen(a):"—")+'</td>'+
@@ -591,20 +600,25 @@ document.addEventListener("toggle",function(e){
 },true);
 
 /* ---------- タブ ---------- */
-var view="zai";
+var view="zai", touched=false;
 function show(v){
-  if(["zai","nohin","tana"].indexOf(v)<0) v="zai";
+  if(["map","zai","nohin","tana"].indexOf(v)<0) v="zai";
+  if(view==="map"&&v!=="map"){
+    if(ShopMap.editing()&&!confirm("図面の直しをまだ保存していません。ほかのタブに移りますか？（直したところは残っています）")) return;
+    ShopMap.leave();
+  }
   view=v;
   document.querySelectorAll(".tab").forEach(function(t){ t.setAttribute("aria-selected",String(t.dataset.v===v)) });
-  ["zai","nohin","tana"].forEach(function(x){ $("#v-"+x).hidden=(x!==v) });
-  $("#noneCard").style.display=(v==="tana")?"none":"";
+  ["map","zai","nohin","tana"].forEach(function(x){ $("#v-"+x).hidden=(x!==v) });
+  $("#noneCard").style.display=(v==="tana"||(v==="map"&&!noConn))?"none":"";
   try{ sessionStorage.setItem("stock.tab",v); history.replaceState(null,"",v==="zai"?location.pathname:"#"+v) }catch(e){}
   if(v==="nohin"){ renderNohin(); loadLog() }
   window.scrollTo(0,0);
 }
 document.querySelector(".tabs").addEventListener("click",function(e){
-  var b=e.target.closest(".tab[data-v]"); if(b) show(b.dataset.v);
+  var b=e.target.closest(".tab[data-v]"); if(b){ touched=true; show(b.dataset.v); if(b.dataset.v==="map") ShopMap.refresh() }
 });
+$("#toMap").addEventListener("click",function(e){ e.preventDefault(); touched=true; show("map"); ShopMap.startCount(); ShopMap.refresh() });
 
 /* ---------- 納品（2026-12-24 竹本さんの指示） ----------
    ・受け取った人をえらぶ → 商品をさがして押す → 数を打つ → 「在庫に足す」
@@ -812,13 +826,24 @@ function toast(m){
   clearTimeout(tt); tt=setTimeout(function(){ toastEl.hidden=true },3000);
 }
 document.addEventListener("visibilitychange",function(){
-  if(document.visibilityState==="visible"){ load(true); if(view==="nohin") loadLog() }
+  if(document.visibilityState==="visible"){ load(true); if(view==="nohin") loadLog(); if(view==="map") ShopMap.refresh() }
 });
 syncMon();
+/* 図面。数える人は棚卸しの画面（count.html）と同じところに覚える */
+ShopMap.mount({el:$("#v-map"), toast:toast, cats:function(){ return cats },
+  staff:function(){ var a=staffList(); if(a.indexOf("店長")<0) a.push("店長"); return a },
+  who:function(){ try{ return localStorage.getItem("storetana.by")||"" }catch(e){ return "" } },
+  setWho:function(n){ try{ localStorage.setItem("storetana.by",n) }catch(e){} },
+  onStock:function(){ if(!$("#body").hidden) renderCats() }, onLoc:function(){ if(!$("#body").hidden) renderCats() }});
+if(connected()) ShopMap.refresh().then(function(){
+  if(!$("#body").hidden) renderCats();
+  /* SQLを流すまでは、いままでどおり「在庫」を最初に出す */
+  if(ShopMap.state()==="sql"&&!touched&&view==="map") show("zai");
+});
 (function(){
   var h=(location.hash||"").slice(1), v=h;
   if(!v){ try{ v=sessionStorage.getItem("stock.tab")||"" }catch(e){} }
-  show(v||"zai");
+  show(v||(connected()?"map":"zai"));
 })();
 load(true);
 })();

@@ -1763,6 +1763,154 @@ grant execute on function tana_recount(text, text, jsonb, boolean) to anon, auth
 
 
 -- ========================================================================
+-- 店内の図面と、商品の棚（2026-12-31 竹本さんの指示：図面をタップすると、そこの在庫が見える）
+--
+-- store_meta の
+--   "map" … 図面。{ v:1, at, p:[{i:棚のid, k:番号, c:ひとこと, t:"u"売り場／"s"ストック／"o"図だけ, x,y,w,h, tri}] }
+--           直すのは店長だけ（meta_put）。無ければアプリの中の、はじめの図面を使う
+--   "loc" … 商品の棚。{ v:1, m:{ 商品id:[棚のid, …] } }
+-- 月の棚卸し "tana:2026-12" には、棚ごとの数 s を足した
+--   s:{ 商品id:{ 棚のid:{n,by,at,u,b,j} } }
+--     u … 売り場か   b … 数えたときの帳簿の在庫   j … 数えたあとに売れたぶん（マイナス）
+-- ========================================================================
+
+-- スタッフ・店長：図面と、商品の棚を受け取る
+create or replace function map_get(p_code text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare v_map jsonb; v_loc jsonb;
+begin
+  if not (code_ok(p_code) or admin_ok(p_code)) then raise exception 'bad_code'; end if;
+  select v into v_map from store_meta where k = 'map';
+  select v into v_loc from store_meta where k = 'loc';
+  return jsonb_build_object('ok', true, 'map', coalesce(v_map, 'null'::jsonb), 'loc', coalesce(v_loc, 'null'::jsonb));
+end $$;
+
+-- スタッフ・店長：商品を棚に入れる・外す。p_rows = [{id:商品, l:棚, on:true/false}]
+--   何台から同時に送っても消えないように、行を取り置いてから混ぜる。同じものを2回送っても同じ
+create or replace function loc_put(p_code text, p_rows jsonb)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare v_doc jsonb; v_m jsonb; v_x jsonb; v_id text; v_l text; v_a jsonb;
+begin
+  if not (code_ok(p_code) or admin_ok(p_code)) then raise exception 'bad_code'; end if;
+  if p_rows is null or jsonb_typeof(p_rows) <> 'array' or jsonb_array_length(p_rows) > 4000 then raise exception 'bad_input'; end if;
+  insert into store_meta (k, v) values ('loc', jsonb_build_object('v', 1, 'm', '{}'::jsonb)) on conflict (k) do nothing;
+  select store_meta.v into v_doc from store_meta where k = 'loc' for update;
+  if v_doc is null or jsonb_typeof(v_doc) <> 'object' then v_doc := jsonb_build_object('v', 1); end if;
+  v_m := v_doc->'m';
+  if v_m is null or jsonb_typeof(v_m) <> 'object' then v_m := '{}'::jsonb; end if;
+
+  for v_x in select e.value from jsonb_array_elements(p_rows) e loop
+    v_id := coalesce(v_x->>'id', ''); v_l := coalesce(v_x->>'l', '');
+    if v_id = '' or v_l = '' or length(v_l) > 40 then continue; end if;
+    v_a := v_m->v_id;
+    if v_a is null or jsonb_typeof(v_a) <> 'array' then v_a := '[]'::jsonb; end if;
+    v_a := v_a - v_l;
+    if coalesce((v_x->>'on')::boolean, false)
+       and exists (select 1 from store_items i where i.id = v_id and not i.deleted) then
+      v_a := v_a || to_jsonb(v_l);
+    end if;
+    if jsonb_array_length(v_a) = 0 then v_m := v_m - v_id;
+    else v_m := v_m || jsonb_build_object(v_id, v_a); end if;
+  end loop;
+
+  v_doc := jsonb_build_object('v', 1, 'm', v_m);
+  update store_meta set v = v_doc, updated_at = now() where k = 'loc';
+  return jsonb_build_object('ok', true, 'loc', v_doc);
+end $$;
+
+-- スタッフ・店長：棚ごとに数えた数を送る。p_rows = [{id, l:棚, n（null で消す）, by, at, u:売り場か}]
+--   その商品の棚をぜんぶ数えおわったときに、足した数を在庫に入れる。途中では在庫をさわらない。
+--   ・売り場を数えてからストックを数えるまでに売れたぶんは、引いてから入れる
+--   ・あとから合計で打ち直された（tana_count）・店長が数え直しを頼んだときは、
+--     それより前の棚の数は使わない
+create or replace function tana_shelf(p_code text, p_ym text, p_rows jsonb)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  v_k text; v_doc jsonb; v_c jsonb; v_s jsonb; v_m jsonb; v_x jsonb; v_e jsonb; v_o jsonb; v_cur jsonb; v_a jsonb; v_st jsonb := '{}'::jsonb;
+  v_id text; v_l text; v_q text; v_by text; v_dk text; v_at bigint; v_min bigint; v_dat bigint;
+  v_n int; v_bk int; v_sum int; v_base int; v_adj int; v_t int; v_all boolean; v_hit int := 0;
+begin
+  if not (code_ok(p_code) or admin_ok(p_code)) then raise exception 'bad_code'; end if;
+  if coalesce(p_ym,'') !~ '^[0-9]{4}-[0-9]{2}$' then raise exception 'bad_input'; end if;
+  if p_rows is null or jsonb_typeof(p_rows) <> 'array' or jsonb_array_length(p_rows) > 4000 then raise exception 'bad_input'; end if;
+  v_k := 'tana:' || p_ym;
+  insert into store_meta (k, v) values (v_k, jsonb_build_object('v', 1, 'c', '{}'::jsonb, 're', '{}'::jsonb))
+    on conflict (k) do nothing;
+  select store_meta.v into v_doc from store_meta where k = v_k for update;
+  if v_doc is null or jsonb_typeof(v_doc) <> 'object' then v_doc := jsonb_build_object('v', 1); end if;
+  v_c := v_doc->'c'; if v_c is null or jsonb_typeof(v_c) <> 'object' then v_c := '{}'::jsonb; end if;
+  v_s := v_doc->'s'; if v_s is null or jsonb_typeof(v_s) <> 'object' then v_s := '{}'::jsonb; end if;
+  select store_meta.v->'m' into v_m from store_meta where k = 'loc';
+
+  for v_x in select e.value from jsonb_array_elements(p_rows) e loop
+    v_id := coalesce(v_x->>'id', ''); v_l := coalesce(v_x->>'l', '');
+    v_at := coalesce((v_x->>'at')::bigint, 0);
+    if v_id = '' or v_l = '' or length(v_l) > 40 or v_at <= 0 then continue; end if;
+    v_e := coalesce(v_s->v_id, '{}'::jsonb);
+    if coalesce((v_e->v_l->>'at')::bigint, 0) >= v_at then continue; end if;   -- 送り直しは何もしない
+    select i.stock into v_bk from store_items i where i.id = v_id and not i.deleted for update;
+    if not found then continue; end if;
+    v_by := left(btrim(coalesce(v_x->>'by', '')), 30);
+    v_n  := case when v_x->>'n' is null then null
+                 else greatest(0, least(99999, floor((v_x->>'n')::numeric)::int)) end;
+    v_e := v_e || jsonb_build_object(v_l, jsonb_build_object('n', v_n, 'by', v_by, 'at', v_at,
+             'u', coalesce((v_x->>'u')::boolean, false), 'b', v_bk, 'j', 0));
+    v_s := v_s || jsonb_build_object(v_id, v_e);
+    v_hit := v_hit + 1;
+    if v_n is null then continue; end if;
+
+    -- これより前の棚の数は使わない
+    v_cur := v_c->v_id; v_min := 0;
+    if v_cur is not null and not coalesce((v_cur->>'sh')::boolean, false) then v_min := coalesce((v_cur->>'at')::bigint, 0); end if;
+    if coalesce((v_doc->'re'->v_id->>'on')::boolean, false) then
+      v_min := greatest(v_min, coalesce((v_doc->'re'->v_id->>'at')::bigint, 0));
+    end if;
+
+    v_a := coalesce(v_m->v_id, '[]'::jsonb);
+    if not (v_a ? v_l) then v_a := v_a || to_jsonb(v_l); end if;
+    v_all := true; v_sum := 0; v_dk := null; v_dat := 0;
+    for v_q in select e.value from jsonb_array_elements_text(v_a) e loop
+      v_o := v_e->v_q;
+      if v_o is null or v_o->>'n' is null or (v_o->>'at')::bigint < v_min then v_all := false; exit; end if;
+      v_sum := v_sum + (v_o->>'n')::int + coalesce((v_o->>'j')::int, 0);
+      -- 売れるのは売り場から。いちばんあとに数えた売り場を基準にする
+      if (v_o->>'u')::boolean and (v_o->>'at')::bigint > v_dat then v_dk := v_q; v_dat := (v_o->>'at')::bigint; end if;
+    end loop;
+    if not v_all then continue; end if;
+
+    v_adj := 0;
+    if v_dk is not null then
+      v_base := (v_e->v_dk->>'b')::int;
+      if v_base is not null and v_bk is not null then v_adj := least(0, v_bk - v_base); end if;
+    end if;
+    v_t := greatest(0, v_sum + v_adj);
+    update store_items set stock = v_t, updated_at = now() where id = v_id;
+    -- 帳簿が変わったので、どの棚の基準も新しい数に合わせておく
+    for v_q in select e.value from jsonb_array_elements_text(v_a) e loop
+      v_o := v_e->v_q || jsonb_build_object('b', v_t);
+      if v_q = v_dk then v_o := v_o || jsonb_build_object('j', coalesce((v_o->>'j')::int, 0) + v_adj); end if;
+      v_e := v_e || jsonb_build_object(v_q, v_o);
+    end loop;
+    v_s := v_s || jsonb_build_object(v_id, v_e);
+    v_c := v_c || jsonb_build_object(v_id, jsonb_build_object(
+      'n', v_t, 'by', v_by, 'at', greatest(v_at, coalesce((v_cur->>'at')::bigint, 0) + 1), 'bk', v_bk,
+      'd', coalesce((v_cur->>'d')::int, 0) + (v_t - coalesce(v_bk, v_t)), 'ap', true, 'sh', true));
+    v_st := v_st || jsonb_build_object(v_id, v_t);
+  end loop;
+
+  if v_hit > 0 then
+    v_doc := (v_doc || jsonb_build_object('v', 1)) || jsonb_build_object('c', v_c, 's', v_s);
+    update store_meta set v = v_doc, updated_at = now() where k = v_k;
+  end if;
+  return jsonb_build_object('ok', true, 'n', v_hit, 'st', v_st, 'v', v_doc);
+end $$;
+
+grant execute on function map_get(text)                  to anon, authenticated;
+grant execute on function loc_put(text, jsonb)           to anon, authenticated;
+grant execute on function tana_shelf(text, text, jsonb)  to anon, authenticated;
+
+
+-- ========================================================================
 -- 伝言板（2026-12-21 竹本さんの指示：出勤した人が、次に入る人たちへ伝言を残す）
 --
 -- ご意見箱（スタッフ→店長だけ）とは別のもの。こちらは全員が読めて、全員が書ける。

@@ -255,6 +255,10 @@
     tanaCount: function (ym, rows) {
       return rpc("tana_count", { p_code: root.Sync.tanaKey(), p_ym: ym, p_rows: rows || [] });
     },
+    /* 店内の図面と、商品の棚（2026-12-31）。図面を直すのは metaPut("map")＝店長用キーだけ */
+    mapGet: function () { return rpc("map_get", { p_code: root.Sync.tanaKey() }) },
+    locPut: function (rows) { return rpc("loc_put", { p_code: root.Sync.tanaKey(), p_rows: rows || [] }) },
+    tanaShelf: function (ym, rows) { return rpc("tana_shelf", { p_code: root.Sync.tanaKey(), p_ym: ym, p_rows: rows || [] }) },
     /* 納品（2026-12-24）。棚卸しと同じく、合言葉でも店長用キーでも通る */
     nohinPut: function (id, by, lines) {
       return rpc("nohin_put", { p_code: root.Sync.tanaKey(), p_id: id, p_by: by || "", p_lines: lines || [] });
