@@ -111,5 +111,6 @@
     });
   }
 
-  root.Sales = { get: get, rows: rows, on: on, localRows: localRows, CONSIGN: CONSIGN };
+  root.Sales = { get: get, rows: rows, on: on, localRows: localRows, CONSIGN: CONSIGN,
+                 cats: cats, consignOf: consignOf };   /* 会計を自分で足す画面（歴博報告）が、同じ分け方を使うため */
 })(typeof window !== "undefined" ? window : globalThis);

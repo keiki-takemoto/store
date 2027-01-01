@@ -57,8 +57,10 @@ tr.sum td,tr.sum th{font-weight:700;border-top:2px solid var(--line-2)}
 .acts .btn{flex:1 1 220px;padding:13px 8px;font-size:15px}
 .chk{display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer}
 .chk input{width:20px;height:20px}
-.fr{padding:9px 0;border-bottom:1px solid var(--line);display:grid;grid-template-columns:44px 1.5fr 1fr 1fr;gap:6px 8px;align-items:end}
-.fr b{font-size:14px;padding-bottom:9px}
+.fr{padding:9px 0;border-bottom:1px solid var(--line);display:grid;grid-template-columns:44px 1fr 1fr;gap:6px 8px;align-items:end}
+.fr label[data-l="d"]{grid-column:2}
+@media(min-width:641px){ .fr{grid-template-columns:44px 1.5fr 1.5fr 1fr 1fr} .fr label[data-l="d"]{grid-column:auto} }
+.fr>b{font-size:14px;padding-bottom:9px}
 .fr label{font-size:11.5px;color:var(--ink-2);min-width:0}
 .fr input{display:block;width:100%;font-size:16px;color:var(--ink);background:var(--surface);border:1px solid var(--line-2);border-radius:8px;padding:8px 9px;
   text-align:right;font-family:var(--mono)}
@@ -99,12 +101,14 @@ tr.sum td,tr.sum th{font-weight:700;border-top:2px solid var(--line-2)}
     <div class="card" id="form">
       <h2>手で入れる数字</h2>
       <p class="note" style="margin:0 0 8px">レジの記録がない月は、ここに入れてください。<b>入れた月は、レジの記録よりこちらを使います。</b><br>
-        売上は<b>税込・店舗の合計（歴博委託商品もふくむ）</b>です。HP（ネット）の売上は入れません。</p>
+        売上は<b>「歴博委託」</b>と<b>「それ以外」</b>に分けて、<b>税込</b>で入れます。合計は自動で出ます。HP（ネット）の売上は入れません。<br>
+        委託の売上がなかった月は、歴博委託に 0 を入れてください。</p>
       <div class="nav" id="fnav"><button class="btn" data-fy="-1" aria-label="前の年">◀</button><b id="fLabel"></b><button class="btn" data-fy="1" aria-label="次の年">▶</button></div>
       <div id="rows"></div>
       <div class="savebar"><span id="saveMsg"></span><button class="btn primary" id="save">保存</button></div>
     </div>
     <p class="note"><b>計算のしかた</b><br>
+      ・売上 ＝ 歴博委託 ＋ それ以外。レジの月の歴博委託は、<a href="../analyze/">分析 → 週次決算</a>の「歴博委託商品」と同じ金額です（あとから足した差額は入りません）。<br>
       ・平均日商 ＝ 売上 ÷ 営業日数（レジの月は、売上のあった日の数。きょうの分も入ります）<br>
       ・客単価 ＝ 売上 ÷ 購入者数（レジの月は、お会計の数）<br>
       ・昨年比 ＝ 今年 ÷ 昨年。100%より大きければ、昨年より多いです。<br>
@@ -129,22 +133,22 @@ function rate(a,b){ return a!==null&&b?a/b*100:null }
 function pc(r){ return r===null?"—":r.toFixed(1)+"%" }
 function obj(v){ return (v&&typeof v==="object"&&!Array.isArray(v))?v:{} }
 var DOW=["日","月","火","水","木","金","土"];
-var KEY="rekihaku", K_CACHE="rekihaku.cache.v1";
+var KEY="rekihaku", K_CACHE="rekihaku.cache.v2";
 var REG0="2026-01";                 /* これより前に、このアプリのレジはない */
 var FY0=2020;
 
 var now=new Date(), thisM=ymOf(now), cur=thisM;
 /* 月のはじめは、終わった月を報告することが多い（月次報告と同じ） */
 if(now.getDate()<=10) cur=ymOf(new Date(now.getFullYear(),now.getMonth()-1,1));
-var fy=now.getFullYear(), metric="s", busy=false, dirty=false, saveErr="", seq=0;
-var reg={}, man={}, edit={};        /* reg: レジの月ごとの集計 / man: 手入力 {"2026-01":{s,d,n}} / edit: まだ保存していないもの */
+var fy=+cur.slice(0,4), metric="s", busy=false, dirty=false, saveErr="", seq=0;
+var reg={}, man={}, edit={};        /* reg: レジの月ごとの集計 / man: 手入力 {"2026-01":{s:売上の合計,c:うち歴博委託（分けていなければ無い）,d,n}} / edit: まだ保存していないもの */
 
 /* ---------- 受け取る ---------- */
 function say(t){ $("#msg").innerHTML=t; $("#msgCard").hidden=false; $("#body").hidden=true }
-function agg(rows){
-  var o={s:0,n:0,days:{}};
+function agg(rows,cat){
+  var o={s:0,c:0,n:0,days:{}};
   rows.forEach(function(r){ if(r.voided) return; var a=Number(r.total)||0, d=+String(r.day).slice(8,10);
-    o.s+=a; o.n++; o.days[d]=(o.days[d]||0)+a });
+    o.s+=a; o.c+=Sales.consignOf(r,cat); o.n++; o.days[d]=(o.days[d]||0)+a });
   return o;
 }
 /* 終わった月の合計は端末に控えて、毎回ぜんぶの会計を受け取らないようにする。
@@ -155,14 +159,18 @@ async function load(){
   if(!Sales.on()){ say('まだ置き場所につないでいません。<br><a href="../settings/#conn">設定 → 置き場所</a>でつないでください。'); return }
   if($("#body").hidden) say("受け取っています…");
   try{
+    Sync.configure(JSON.parse(localStorage.getItem("shiftadmin.v1")).sync);
+    var cat=await Sales.cats(), sig=Object.keys(cat).filter(function(i){ return cat[i]===Sales.CONSIGN }).sort().join(",");
+    if(my!==seq) return;
     var prevM=ymOf(new Date(now.getFullYear(),now.getMonth()-1,1)), ca=cacheGet(), got={}, ks=[], y=+REG0.slice(0,4), m=+REG0.slice(5);
+    if(ca.sig!==sig) ca={sig:sig};              /* 委託にする商品が変わったら、内わけを計算しなおす */
     for(;mk(y,m)<=thisM;){ ks.push(mk(y,m)); if(++m>12){ m=1; y++ } }
     var ps=ks.map(function(k){
       var c=ca[k];
       if(k<prevM&&c&&c.v&&c.at>Date.now()-7*864e5&&c.at<=Date.now()){ got[k]=c.v; return null }
       return Sales.rows(k+"-01",k+"-"+pad(lastDay(k))).then(function(r){
         if(!r.connected) throw new Error("置き場所につながりませんでした");
-        got[k]=agg(r.rows); ca[k]={v:got[k],at:Date.now()} });
+        got[k]=agg(r.rows,cat); ca[k]={v:got[k],at:Date.now()} });
     });
     var mt=await Promise.all([Sync.metaGet(KEY)].concat(ps));
     if(my!==seq) return;
@@ -183,9 +191,9 @@ async function load(){
    thin … 終わった月なのに、レジの記録が15日より少ない（使いはじめの月など）。昨年比には使わない */
 function mon(k){
   var x=man[k], r=reg[k];
-  if(x&&typeof x.s==="number"&&k<thisM) return fill({k:k,src:"man",s:x.s,d:x.d||null,n:x.n||null});
+  if(x&&typeof x.s==="number"&&k<thisM) return fill({k:k,src:"man",s:x.s,con:typeof x.c==="number"?x.c:null,d:x.d||null,n:x.n||null});
   if(r&&r.n){ var d=Object.keys(r.days).length;
-    return fill({k:k,src:"reg",s:r.s,d:d,n:r.n,days:r.days,going:k===thisM,thin:k<thisM&&d<15}) }
+    return fill({k:k,src:"reg",s:r.s,con:r.c,d:d,n:r.n,days:r.days,going:k===thisM,thin:k<thisM&&d<15}) }
   return null;
 }
 function fill(o){ o.a=o.d?o.s/o.d:null; o.u=o.n?o.s/o.n:null; o.c=o.d&&o.n?o.n/o.d:null; return o }
@@ -280,15 +288,19 @@ function cum(y,m){
 function rt(r,lab,q){ return r===null?'<span class="ly">'+(q===null?"昨年の数字がまだありません":"昨年比は出せません")+'</span>':'<span class="'+(r>=100?"up":"dn")+'">'+(r>=100?"▲":"▼")+" "+(lab||"昨年比")+" "+pc(r)+"</span>" }
 function kpis(k){
   var o=mon(k), q=good(mon(lyOf(k))), f=forecast(o), g=o&&o.going, t=!!(o&&o.thin);
-  if(!o) o={s:null,a:null,u:null};
+  if(!o) o={s:null,a:null,u:null,con:null};
   var y=q||{s:null,a:null,u:null}, sr=t?null:g?(f?rate(f.s,y.s):null):rate(o.s,y.s);
   return [
     {l:"売上"+(g?"（"+now.getDate()+"日まで）":""), v:o.s, r:sr, lab:g?"見込みの昨年比":"昨年比", q:y.s, x:g&&f?"月末の見込み 約"+yen(Math.round(f.s/1000)*1000):"",
-      wait:g&&!f&&y.s!==null},
+      wait:g&&!f&&y.s!==null, sub:o.s===null?"":parts(o)},
     {l:g?"当月の平均日商":"平均日商", v:o.a, r:t?null:rate(o.a,y.a), lab:"昨年比", q:y.a, x:o.d?"営業 "+o.d+"日":""},
     {l:"客単価", v:o.u, r:t?null:rate(o.u,y.u), lab:"昨年比", q:y.u, x:o.n?"購入 "+num(o.n)+"人":""}];
 }
-var P=[];
+/* 売上の内わけ。2つを足すと、かならず上の売上になる */
+function parts(o){
+  if(o.con===null) return "内わけ（歴博委託・それ以外）はまだ入っていません";
+  var c=Math.round(o.con); return "歴博委託 "+yen(c)+"<br>それ以外 "+yen(Math.round(o.s)-c);
+}
 function draw(){
   var y=+cur.slice(0,4), m=+cur.slice(5), o=mon(cur), w="";
   $("#mLabel").textContent=y+"年"+m+"月"+(cur===thisM?"（途中）":"");
@@ -297,7 +309,7 @@ function draw(){
   $("#warns").innerHTML=w;
   $("#kpi").innerHTML=kpis(cur).map(function(c){
     return '<div class="card"><div class="l">'+c.l+'</div><div class="v">'+yen(c.v)+'</div><div class="r">'+(c.wait?'<span class="ly">見込みは4日目ごろから</span>':c.v===null?'<span class="ly">この月の数字がまだありません</span>':rt(c.r,c.lab,c.q))+'</div>'+
-      '<div class="s">'+(c.q!==null?"昨年 "+yen(c.q):"")+(c.q!==null&&c.x?"　":"")+c.x+'</div></div>' }).join("");
+      '<div class="s">'+(c.q!==null?"昨年 "+yen(c.q):"")+(c.q!==null&&c.x?"　":"")+c.x+(c.sub?(c.q!==null||c.x?"<br>":"")+c.sub:"")+'</div></div>' }).join("");
   $("#an").innerHTML=analyze(cur).map(function(s){ return "<li>"+s+"</li>" }).join("");
   $("#chT").textContent=y+"年と"+(y-1)+"年の月ごと";
   $("#tbT").textContent=y+"年の一覧";
@@ -427,21 +439,22 @@ $("#pdf").addEventListener("click",function(){ Pdf.save([page()],"ZIPANG_歴博�
 
 /* ---------- 手で入れる ---------- */
 function toNum(t){ t=String(t||"").normalize("NFKC").replace(/[\s,¥\\円日人]/g,""); return t===""?null:/^\d{1,9}$/.test(t)?+t:NaN }
-function val(k){ return edit[k]||(function(){ var x=obj(man[k]); return {s:x.s==null?"":String(x.s),d:x.d?String(x.d):"",n:x.n?String(x.n):""} })() }
+function val(k){ return edit[k]||(function(){ var x=obj(man[k]); return {c:x.c==null?"":String(x.c),o:x.s==null?"":String(x.s-(x.c||0)),d:x.d?String(x.d):"",n:x.n?String(x.n):""} })() }
 function chk(k){
-  var v=val(k), s=toNum(v.s), d=toNum(v.d), n=toNum(v.n), last=lastDay(k), r={s:s,d:d,n:n,err:"",bad:[]};
-  if(s!==s) r.bad.push("s"); if(d!==d) r.bad.push("d"); if(n!==n) r.bad.push("n");
+  var v=val(k), c=toNum(v.c), o=toNum(v.o), s=o===null?null:o+(c||0), d=toNum(v.d), n=toNum(v.n), last=lastDay(k), r={s:s,c:c,d:d,n:n,err:"",bad:[]};
+  if(c!==c) r.bad.push("c"); if(o!==o) r.bad.push("o"); if(d!==d) r.bad.push("d"); if(n!==n) r.bad.push("n");
   if(r.bad.length) r.err="数字だけで入れてください";
-  else if(s===null&&(d!==null||n!==null)){ r.err="売上も入れてください"; r.bad=["s"] }
+  else if(s===null&&c!==null){ r.err="それ以外の売上も入れてください（なければ 0）"; r.bad=["o"] }
+  else if(s===null&&(d!==null||n!==null)){ r.err="売上も入れてください"; r.bad=["c","o"] }
   else if(d!==null&&(d<1||d>last)){ r.err="営業日数は1〜"+last+"日で入れてください"; r.bad=["d"] }
   return r;
 }
 function calcLine(k){
   var c=chk(k), g=reg[k], h="";
   if(c.err) return {t:c.err,ng:true};
-  if(c.s!==null){ h="平均日商 "+(c.d?yen(c.s/c.d):"—（営業日数を入れると出ます）")+"　客単価 "+(c.n?yen(c.s/c.n):"—（購入者数を入れると出ます）") }
-  else if(g&&g.n) h="レジの記録を使っています："+yen(g.s)+"・"+Object.keys(g.days).length+"日・"+num(g.n)+"人";
-  if(c.s!==null&&g&&g.n) h+="<br>（レジの記録は "+yen(g.s)+"・"+Object.keys(g.days).length+"日・"+num(g.n)+"人）";
+  if(c.s!==null){ h="<b>売上の合計 "+yen(c.s)+"</b>"+(c.c===null?"（歴博委託がまだ空です。なければ 0）":"")+"<br>平均日商 "+(c.d?yen(c.s/c.d):"—（営業日数を入れると出ます）")+"　客単価 "+(c.n?yen(c.s/c.n):"—（購入者数を入れると出ます）") }
+  else if(g&&g.n) h="レジの記録を使っています："+yen(g.s)+"（歴博委託 "+yen(g.c)+"）・"+Object.keys(g.days).length+"日・"+num(g.n)+"人";
+  if(c.s!==null&&g&&g.n) h+="<br>（レジの記録は "+yen(g.s)+"、うち歴博委託 "+yen(g.c)+"・"+Object.keys(g.days).length+"日・"+num(g.n)+"人）";
   return {t:h};
 }
 function form(){
@@ -450,8 +463,8 @@ function form(){
   var h=""; for(var i=1;i<=12;i++){ var k=mk(fy,i); if(k>thisM) break;
     if(k===thisM){ h+='<div class="fr"><b>'+i+'月</b><div class="c" style="padding-bottom:9px">今月はレジから自動で入ります</div></div>'; break }
     var v=val(k);
-    h+='<div class="fr" data-k="'+k+'"><b>'+i+'月</b>'+[["s","売上（円）"],["d","営業日数"],["n","購入者数"]].map(function(f){
-      return '<label>'+f[1]+'<input data-f="'+f[0]+'" type="text" inputmode="numeric" autocomplete="off" aria-label="'+i+'月の'+f[1]+'"></label>' }).join("")+'<div class="c"></div></div>' }
+    h+='<div class="fr" data-k="'+k+'"><b>'+i+'月</b>'+[["c","歴博委託（円）"],["o","それ以外（円）"],["d","営業日数"],["n","購入者数"]].map(function(f){
+      return '<label data-l="'+f[0]+'">'+f[1]+'<input data-f="'+f[0]+'" type="text" inputmode="numeric" autocomplete="off" aria-label="'+i+'月の'+f[1]+'"></label>' }).join("")+'<div class="c"></div></div>' }
   $("#rows").innerHTML=h;
   document.querySelectorAll("#rows [data-k]").forEach(function(r){ var v=val(r.dataset.k); r.querySelectorAll("input").forEach(function(x){ x.value=v[x.dataset.f] }); line(r) });
   bar();
@@ -476,7 +489,7 @@ $("#save").addEventListener("click",async function(){
   try{
     /* ほかの端末で入れた月を消さないように、いまの中身を取ってから、直した月だけ書きかえる */
     var v=Object.assign({},obj((await Sync.metaGet(KEY)).v));
-    ks.forEach(function(k){ var c=chk(k); if(c.s===null) delete v[k]; else { v[k]={s:c.s}; if(c.d) v[k].d=c.d; if(c.n) v[k].n=c.n } });
+    ks.forEach(function(k){ var c=chk(k); if(c.s===null) delete v[k]; else { v[k]={s:c.s}; if(c.c!==null) v[k].c=c.c; if(c.d) v[k].d=c.d; if(c.n) v[k].n=c.n } });
     await Sync.metaPut(KEY,v); man=v;
     ks.forEach(function(k){ if(JSON.stringify(edit[k])===sent[k]) delete edit[k] });
     dirty=Object.keys(edit).length>0; draw();
