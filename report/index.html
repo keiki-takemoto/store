@@ -212,10 +212,11 @@ function calc(){
     if(typeof t==="number") au+=Math.max(0,t-r.p)*r.q; else miss++ });
   T.add=typeof raw.add==="number"?raw.add:au; T.miss=typeof raw.add==="number"?0:miss; T.rep=T.con+T.add;
   /* 費用。収支表（pl）の月の計算と同じ */
-  var P=0,E=0,L=0,F=0;
+  var P=0,E=0,L=0,F=0, pp=0;
+  raw.rows.forEach(function(s){ if(s.pay==="paypay") pp+=Number(s.total)||0 });   /* PayPayの手数料のもと */
   Books.inPeriod("exp",raw.k).forEach(function(r){ var a=Number(r.amount)||0; if(FOOD.indexOf(r.cat)>=0) P+=a; else E+=a });
   Books.inPeriod("labor",raw.k).forEach(function(r){ L+=Books.laborCost(r) });
-  Books.rows("fix").forEach(function(r){ F+=Books.fixAmount(r,{sales:T.shop,consign:T.con})||0 });
+  Books.rows("fix").forEach(function(r){ F+=Books.fixAmount(r,{sales:T.shop,consign:T.con,paypay:pp})||0 });
   T.P=P; T.E=E; T.L=L; T.F=F; T.op=T.tot-P-L-E-F;
   T.tax=memo.tax; T.net=T.tax===null?T.op:T.op-T.tax;
   T.going=raw.k>=ymOf(new Date());                     /* まだ月が終わっていない */

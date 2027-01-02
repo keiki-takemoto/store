@@ -5,7 +5,8 @@
      返すもの（Promise）
        つながっていないとき: {connected:false}
        つながったとき      : {connected:true, total:売上の合計(円), byDay:{"2026-10-01":円, …},
-                              consign:歴博委託商品ぶん(円), consignByDay:{…}}
+                              consign:歴博委託商品ぶん(円), consignByDay:{…},
+                              paypay:PayPayで受け取ったぶん(円), paypayByDay:{…}}
        歴博委託商品は 設定 → 商品 で種類を「歴博委託商品」にした商品。
        値引きのある会計は、明細の金額の割合で分ける（分析の splitAmt と同じ）。
      売上は税込で揃えること（経費も税込で入れているため）。
@@ -98,15 +99,17 @@
     return rows(from, to).then(function (r) {
       if (!r.connected) return { connected: false };
       return cats().then(function (m) {
-        var total = 0, byDay = {}, consign = 0, conByDay = {};
+        var total = 0, byDay = {}, consign = 0, conByDay = {}, paypay = 0, ppByDay = {};
         r.rows.forEach(function (s) {
           if (s.voided) return;                     /* 打ち消した会計は数えない */
           var a = Number(s.total) || 0, c = consignOf(s, m);
           total += a; consign += c;
           byDay[s.day] = (byDay[s.day] || 0) + a;
           if (c) conByDay[s.day] = (conByDay[s.day] || 0) + c;
+          if (s.pay === "paypay") { paypay += a; ppByDay[s.day] = (ppByDay[s.day] || 0) + a }
         });
-        return { connected: true, total: total, byDay: byDay, consign: consign, consignByDay: conByDay };
+        return { connected: true, total: total, byDay: byDay, consign: consign, consignByDay: conByDay,
+                 paypay: paypay, paypayByDay: ppByDay };
       });
     });
   }

@@ -9,6 +9,7 @@
      fix   … 固定費  {id, kind:"fix",   day:"",           name, amount, pay, memo}
            売上の割合で払うもの（家賃の歩合など。2026-12-03）は
            {…, mode:"rate", rate:10（%）, exc:1（歴博委託商品の売上は除く）}。amount は使わない
+           PayPayの手数料（2027-01-02）は {…, mode:"fee", rate:1.98（税別の%）}。PayPayの会計にだけかかる
      labor … 人件費  {id, kind:"labor", day:"2026-10-15", sid, name, start:"17:00", end:"22:30", wage, fare, rest}
            rest は休憩の分数（2026-12-13）。お給料は 実働＝（終わり−始まり）−休憩 で出す。
            自動では入れない（竹本さんの指示）。店長が手で入れる。
@@ -110,12 +111,21 @@
   function laborCost(r) { return pay(r) + (Number(r.fare) || 0) }
 
   /* ---- 固定費の金額 ----
-     base = {sales:その月の売上, consign:そのうち歴博委託商品ぶん}。売上が分からないときは null
+     base = {sales:その月の売上, consign:そのうち歴博委託商品ぶん, paypay:そのうちPayPayで受け取ったぶん}。
+     かならず1か月ぶんを渡すこと（手数料の円未満は月ごとに切り捨てるため）。売上が分からないときは null
      割合のものは、売上が分からなければ null を返す */
-  function isRate(r) { return r && r.mode === "rate" }
+  function isFee(r) { return !!r && r.mode === "fee" }
+  function isRate(r) { return !!r && (r.mode === "rate" || r.mode === "fee") }
+  /* PayPayの請求と同じ順番：利用料を合計して円未満切り捨て → 消費税10%をかけて円未満切り捨て
+     （PayPay加盟店ヘルプ b0768、2023-09-01以降の決済分）。歴博委託商品のぶんにもかかる */
+  function feeOf(sum, rate) {
+    var f = Math.floor(Math.max(0, Number(sum) || 0) * (Number(rate) || 0) / 100 + 1e-6);
+    return f + Math.floor(f / 10);
+  }
   function fixAmount(r, base) {
     if (!isRate(r)) return Number(r.amount) || 0;
     if (!base) return null;
+    if (isFee(r)) return feeOf(base.paypay, r.rate);
     var b = (Number(base.sales) || 0) - (r.exc ? (Number(base.consign) || 0) : 0);
     return Math.round(Math.max(0, b) * (Number(r.rate) || 0) / 100);
   }
@@ -194,7 +204,7 @@
     rows: rows, inPeriod: inPeriod, put: put, remove: remove,
     minutes: minutes, span: span, rest: rest, restNeed: restNeed, restShort: restShort,
     pay: pay, laborCost: laborCost, toMin: toMin,
-    isRate: isRate, fixAmount: fixAmount,
+    isRate: isRate, isFee: isFee, feeOf: feeOf, fixAmount: fixAmount,
     staff: function () { var s = shift().staff; return Array.isArray(s) ? s : [] },
     shiftMonths: function () { var m = shift().months; return (m && typeof m === "object") ? m : {} },
     syncOn: syncOn, syncNow: syncNow, status: status, reload: reload,
